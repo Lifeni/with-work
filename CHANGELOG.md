@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [100.3.1] - 2026-12-12
+
 ### Changed
 
 - 更新常规依赖、升级 pnpm 12.29.0，并通过兼容性 override 清零开发链审计告警。
@@ -38,5 +40,6 @@
 - 补齐工作区标签、弹窗、下拉菜单、分隔条和动态状态的键盘与读屏交互。
 - 修复多工作区撤销历史、文件写回目标、持久化迁移和 PWA 更新链路中的边界问题。
 
-[Unreleased]: https://github.com/Lifeni/with-work/compare/v100.3.0...HEAD
+[Unreleased]: https://github.com/Lifeni/with-work/compare/v100.3.1...HEAD
+[100.3.1]: https://github.com/Lifeni/with-work/releases/tag/v100.3.1
 [100.3.0]: https://github.com/Lifeni/with-work/releases/tag/v100.3.0
