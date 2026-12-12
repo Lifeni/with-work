@@ -28,7 +28,7 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           # 与 package.json 的 packageManager 保持一致
-          version: 12.21.0
+          version: 12.29.0
 
       - uses: actions/setup-node@v7
         with:

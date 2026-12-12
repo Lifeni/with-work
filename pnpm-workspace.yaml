@@ -1,0 +1,4 @@
+overrides:
+  "workbox-build>glob": "14.0.9"
+  "js-beautify>glob": "14.0.9"
+  "editorconfig>minimatch": "11.0.12"
