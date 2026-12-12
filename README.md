@@ -8,8 +8,8 @@
 浏览器里的文本工作台，用于整理、比较和转换日常文本。
 
 <p>
-  <img alt="许可证" src="https://img.shields.io/badge/License-MIT-yellow.svg">
-  <img alt="版本" src="https://img.shields.io/github/package-json/v/Lifeni/with-work">
+  <img alt="版本" src="https://img.shields.io/github/v/release/Lifeni/with-work?label=%E7%89%88%E6%9C%AC">
+  <img alt="协议" src="https://img.shields.io/github/license/Lifeni/with-work?label=%E5%8D%8F%E8%AE%AE">
 </p>
 
 > 本项目由 AI 协作完成：代码、文档与迭代均经 AI 生成和优化。

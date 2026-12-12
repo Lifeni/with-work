@@ -3,6 +3,18 @@
 > 本文件供 AI 编码助手（Zed、Cursor、GitHub Copilot、Claude Code 等）与开发者共同使用。
 > **开始任何任务前，请先阅读本文件**；项目约定发生变化时，请同步更新本文件。
 
+## 项目卡
+
+- **产品名**：With Work（一点微小的工作）。
+- **定位**：浏览器里的文本工作台，用于整理、比较和转换日常文本。
+- **平台**：现代桌面浏览器与可安装 PWA；窄屏可操作。
+- **许可证与可见性**：MIT；公开仓库。
+- **发布通道**：package 与 tag 使用 `v100.X.Y`；Vercel 部署静态站点，PWA 提供离线与更新提示。
+- **数据边界**：工作区、模板、规则、设置与最近文件保存在浏览器 IndexedDB / localStorage；编辑器内容不上传业务后端。
+- **文档入口**：`docs/README.md`、`CHANGELOG.md`、`CONTRIBUTING.md`、`SECURITY.md`。
+- **最低验证**：`pnpm format:check`、`pnpm lint`、`pnpm test`、`pnpm build`；PWA 更新逻辑再加 `pnpm verify:pwa-update`。
+- **分支与发布**：功能分支合入 `main`；PR 当前不跑 CI，本地完成四项验证；tag 触发 CI，推送后检查 Vercel 部署状态。
+
 ## 项目概述
 
 - **项目名**：with-work（中文名：一点微小的工作）
