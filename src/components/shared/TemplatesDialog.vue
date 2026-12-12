@@ -8,6 +8,7 @@ import Textarea from "@/components/ui/textarea.vue";
 import Toggle from "@/components/ui/toggle.vue";
 import { uid } from "@/lib/utils";
 import { exportTemplates, parseTemplates } from "@/lib/backup";
+import { readJsonTextFile } from "@/lib/fileImport";
 import { useTemplatesStore } from "@/stores/templates";
 import { useToastStore } from "@/stores/toast";
 import type { SortTemplate } from "@/types";
@@ -105,8 +106,12 @@ const save = () => {
 };
 
 const onImportFile = (file: File) => {
-  void file.text().then((raw) => {
-    const res = parseTemplates(raw);
+  void readJsonTextFile(file).then((read) => {
+    if (!read.ok) {
+      toast(read.error);
+      return;
+    }
+    const res = parseTemplates(read.text);
     if (!res.ok) {
       toast(res.error);
       return;

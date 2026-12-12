@@ -149,6 +149,8 @@
   另存为并把当前聚焦栏绑定到新句柄；命令面板可解除当前绑定；状态栏显示绑定文件名；工作区删除后清理失联绑定；
   不支持 File System Access 时回退隐藏 input 与下载。
 - 备份 → `lib/backup.ts` 收集全部 store 为 JSON（`app: "with-work"`，`version: 5`）导出/导入；
+  导入文件先由 `lib/fileImport.ts` 限制大小并捕获读取异常，再由 `lib/importValidation.ts`
+  逐项校验暂存区、规则和模板；任一集合含非法条目时整体拒绝，避免清空或污染现有数据。
   `parseBackup` 兼容 1~5 版本并保留源版本号（迁移判断需要）：补齐缺失字段
   （templates、textTemplates、工具栏显隐设置），工作区经 `lib/workspaceMigration.ts` 归一化——
   旧版单栏 `content` 迁到左栏、`content` 原值保留以便备份往返，

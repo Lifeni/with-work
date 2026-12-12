@@ -247,14 +247,18 @@ const copyLeftToRight = () => wsStore.setRight(ws.value!.id, left.value);
 const copyRightToLeft = () => wsStore.setLeft(ws.value!.id, right.value);
 
 /** 复制聚焦编辑器的全部内容到剪贴板 */
-function copyFocusedContent() {
+async function copyFocusedContent() {
   const text = focused.value === "left" ? left.value : right.value;
   if (!text) {
     toast("该编辑器没有可复制的内容");
     return;
   }
-  void navigator.clipboard.writeText(text);
-  toast("已复制聚焦编辑器全部内容");
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("已复制聚焦编辑器全部内容");
+  } catch {
+    toast("无法写入剪贴板（浏览器可能未授权）");
+  }
 }
 
 /** 从剪贴板读取文本，粘贴到聚焦编辑器（选区替换，无选区插入光标处） */

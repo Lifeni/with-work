@@ -227,6 +227,18 @@ describe("collectBackup", () => {
     if (!r.ok) expect(r.error).toContain("损坏");
   });
 
+  it("集合中包含非法条目时拒绝整个备份，避免导入后静默丢数据", () => {
+    const r = parseBackup(
+      JSON.stringify({
+        ...BASE_BACKUP,
+        version: 5,
+        rules: [{ id: "broken" }],
+      }),
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("替换规则");
+  });
+
   it("v1/v2 的 diff 只回填到没有内容的工作区", () => {
     const d = {
       ...BASE_BACKUP,
@@ -356,16 +368,29 @@ describe("规则 / 模板解析", () => {
     expect(parseRules("nope").ok).toBe(false);
   });
 
+  it("parseRules 拒绝字段类型或必要字段不正确的条目", () => {
+    expect(parseRules(JSON.stringify([{ id: "r1", find: 1 }])).ok).toBe(false);
+    expect(parseRules(JSON.stringify([{ id: "r1", find: "" }])).ok).toBe(false);
+  });
+
   it("parseTemplates 接受排序模板数组", () => {
     const r = parseTemplates(JSON.stringify([{ id: "1", name: "n", items: ["a", "b"] }]));
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.templates).toHaveLength(1);
   });
 
+  it("parseTemplates 拒绝 items 不是字符串数组的模板", () => {
+    expect(parseTemplates(JSON.stringify([{ id: "1", name: "n", items: [1] }])).ok).toBe(false);
+  });
+
   it("parseTextTemplates 接受文本模板数组", () => {
     const r = parseTextTemplates(JSON.stringify([{ id: "1", name: "n", text: "内容" }]));
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.templates).toHaveLength(1);
+  });
+
+  it("parseTextTemplates 拒绝缺少文本内容的模板", () => {
+    expect(parseTextTemplates(JSON.stringify([{ id: "1", name: "n" }])).ok).toBe(false);
   });
 });
 

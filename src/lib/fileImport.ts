@@ -1,6 +1,9 @@
 /** 单个文本文件导入上限，避免误拖超大文件造成界面冻结 */
 export const MAX_TEXT_FILE_SIZE = 20 * 1024 * 1024;
 
+/** JSON 导入上限；备份可能包含多个大工作区，因此高于单个文本文件上限 */
+export const MAX_JSON_IMPORT_SIZE = 50 * 1024 * 1024;
+
 export const TEXT_FILE_EXTENSIONS = [
   ".txt",
   ".md",
@@ -44,8 +47,22 @@ export function workspaceNameFromFile(fileName: string): string {
 export async function readTextFile(
   file: File,
 ): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
-  if (file.size > MAX_TEXT_FILE_SIZE) {
-    return { ok: false, error: `文件过大（上限 ${MAX_TEXT_FILE_SIZE / 1024 / 1024}MB）` };
+  return readFileWithinLimit(file, MAX_TEXT_FILE_SIZE);
+}
+
+/** 读取 JSON 导入文件；大小检查与读取异常在这里统一收敛 */
+export async function readJsonTextFile(
+  file: File,
+): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+  return readFileWithinLimit(file, MAX_JSON_IMPORT_SIZE);
+}
+
+async function readFileWithinLimit(
+  file: File,
+  maxBytes: number,
+): Promise<{ ok: true; text: string } | { ok: false; error: string }> {
+  if (file.size > maxBytes) {
+    return { ok: false, error: `文件过大（上限 ${maxBytes / 1024 / 1024}MB）` };
   }
   try {
     return { ok: true, text: await file.text() };

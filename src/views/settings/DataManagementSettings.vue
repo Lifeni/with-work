@@ -17,6 +17,7 @@ import { useRulesStore } from "@/stores/rules";
 import { useStagingStore } from "@/stores/staging";
 import { useToastStore } from "@/stores/toast";
 import type { BackupData } from "@/types";
+import { readJsonTextFile } from "@/lib/fileImport";
 
 const ACTION_BUTTON_CLASS = "h-7 w-full text-xs";
 
@@ -36,8 +37,12 @@ const onBackupFile = (e: Event) => {
   const file = input.files?.[0];
   input.value = "";
   if (!file) return;
-  void file.text().then((raw) => {
-    const res = parseBackup(raw);
+  void readJsonTextFile(file).then((read) => {
+    if (!read.ok) {
+      toast(read.error);
+      return;
+    }
+    const res = parseBackup(read.text);
     if (!res.ok) {
       toast(res.error);
       return;
@@ -52,8 +57,12 @@ const onRulesFile = (e: Event) => {
   const file = input.files?.[0];
   input.value = "";
   if (!file) return;
-  void file.text().then((raw) => {
-    const res = parseRules(raw);
+  void readJsonTextFile(file).then((read) => {
+    if (!read.ok) {
+      toast(read.error);
+      return;
+    }
+    const res = parseRules(read.text);
     if (!res.ok) {
       toast(res.error);
       return;

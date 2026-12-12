@@ -12,6 +12,12 @@ import { normalizeSettings } from "./settingsMigration";
 import { downloadText, sanitizeFileName } from "./utils";
 import { applyTheme } from "./theme";
 import { DEFAULT_HIDDEN_TEXT_TOOL_IDS } from "@/tools/toolbarVisibility";
+import {
+  parseReplaceRuleItems,
+  parseSortTemplateItems,
+  parseStagingItems,
+  parseTextTemplateItems,
+} from "./importValidation";
 
 export function collectBackup(): BackupData {
   const wsStore = useWorkspaceStore();
@@ -71,10 +77,15 @@ export function parseBackup(
     if (!Array.isArray(data.workspaces)) {
       return { ok: false, error: "文件格式不正确：缺少有效的工作区数据" };
     }
-    // 宽容恢复：字段缺失或类型不对（手工改过 / 传输损坏）时补默认值，
-    // 避免 applyBackup 里 replaceAll(undefined) 之类的崩溃
-    const asArray = <T>(v: unknown): T[] => (Array.isArray(v) ? (v as T[]) : []);
     const rawDiff = (data.diff ?? {}) as Partial<BackupData["diff"]>;
+    const staging = parseStagingItems(data.staging);
+    const rules = parseReplaceRuleItems(data.rules);
+    const templates = parseSortTemplateItems(data.templates);
+    const textTemplates = parseTextTemplateItems(data.textTemplates);
+    if (!staging.ok) return staging;
+    if (!rules.ok) return rules;
+    if (!templates.ok) return templates;
+    if (!textTemplates.ok) return textTemplates;
 
     // 旧版备份缺少模板字段，兼容补空；工作区统一走迁移清洗（旧单栏 content → 左栏）。
     // 保留源版本号：applyBackup 需要据此判断是否用 diff 兜底（仅 v1/v2 需要）。
@@ -84,10 +95,10 @@ export function parseBackup(
         ...data,
         version,
         workspaces: normalizeWorkspaces(data.workspaces),
-        staging: asArray(data.staging),
-        rules: asArray(data.rules),
-        templates: asArray(data.templates),
-        textTemplates: asArray(data.textTemplates),
+        staging: staging.data,
+        rules: rules.data,
+        templates: templates.data,
+        textTemplates: textTemplates.data,
         // 设置逐字段校验（类型不对回落默认值），theme 缺失时为「跟随系统」，
         // 否则 applyTheme 会把界面强制成浅色
         settings: normalizeSettings(data.settings),
@@ -142,10 +153,10 @@ export function parseRules(
 ): { ok: true; rules: ReplaceRule[] } | { ok: false; error: string } {
   try {
     const d: unknown = JSON.parse(raw);
-    if (!Array.isArray(d)) {
-      return { ok: false, error: "文件格式不正确：应为规则数组" };
-    }
-    return { ok: true, rules: d as ReplaceRule[] };
+    const result = parseReplaceRuleItems(d);
+    return result.ok
+      ? { ok: true, rules: result.data }
+      : { ok: false, error: `文件格式不正确：${result.error}` };
   } catch {
     return { ok: false, error: "JSON 解析失败，文件可能已损坏" };
   }
@@ -164,10 +175,10 @@ export function parseTemplates(
 ): { ok: true; templates: SortTemplate[] } | { ok: false; error: string } {
   try {
     const d: unknown = JSON.parse(raw);
-    if (!Array.isArray(d)) {
-      return { ok: false, error: "文件格式不正确：应为模板数组" };
-    }
-    return { ok: true, templates: d as SortTemplate[] };
+    const result = parseSortTemplateItems(d);
+    return result.ok
+      ? { ok: true, templates: result.data }
+      : { ok: false, error: `文件格式不正确：${result.error}` };
   } catch {
     return { ok: false, error: "JSON 解析失败，文件可能已损坏" };
   }
@@ -186,10 +197,10 @@ export function parseTextTemplates(
 ): { ok: true; templates: TextTemplate[] } | { ok: false; error: string } {
   try {
     const d: unknown = JSON.parse(raw);
-    if (!Array.isArray(d)) {
-      return { ok: false, error: "文件格式不正确：应为模板数组" };
-    }
-    return { ok: true, templates: d as TextTemplate[] };
+    const result = parseTextTemplateItems(d);
+    return result.ok
+      ? { ok: true, templates: result.data }
+      : { ok: false, error: `文件格式不正确：${result.error}` };
   } catch {
     return { ok: false, error: "JSON 解析失败，文件可能已损坏" };
   }

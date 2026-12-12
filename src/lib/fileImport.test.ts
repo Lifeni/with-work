@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { MAX_TEXT_FILE_SIZE, readTextFile, workspaceNameFromFile } from "./fileImport";
+import {
+  MAX_JSON_IMPORT_SIZE,
+  MAX_TEXT_FILE_SIZE,
+  readJsonTextFile,
+  readTextFile,
+  workspaceNameFromFile,
+} from "./fileImport";
 
 describe("文本文件导入", () => {
   it("用文件主名作为工作区名并保留隐藏文件名", () => {
@@ -37,5 +43,24 @@ describe("文本文件导入", () => {
     const result = await readTextFile(file);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error).toContain("无法读取");
+  });
+
+  it("JSON 导入使用独立上限并捕获读取失败", async () => {
+    const large = {
+      name: "large.json",
+      size: MAX_JSON_IMPORT_SIZE + 1,
+      text: async () => "不应被读取",
+    } as unknown as File;
+    await expect(readJsonTextFile(large)).resolves.toMatchObject({ ok: false });
+
+    const broken = {
+      name: "broken.json",
+      size: 2,
+      text: async () => Promise.reject(new Error("read failed")),
+    } as unknown as File;
+    await expect(readJsonTextFile(broken)).resolves.toMatchObject({
+      ok: false,
+      error: expect.stringContaining("无法读取"),
+    });
   });
 });

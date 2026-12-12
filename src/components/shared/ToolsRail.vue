@@ -18,6 +18,7 @@ import {
   parseTemplates,
 } from "@/lib/backup";
 import { cn } from "@/lib/utils";
+import { readJsonTextFile } from "@/lib/fileImport";
 import { useRulesStore } from "@/stores/rules";
 import { useTemplatesStore } from "@/stores/templates";
 import { useToastStore } from "@/stores/toast";
@@ -99,8 +100,12 @@ const onBackupFile = (e: Event) => {
   const file = input.files?.[0];
   input.value = "";
   if (!file) return;
-  void file.text().then((raw) => {
-    const res = parseBackup(raw);
+  void readJsonTextFile(file).then((read) => {
+    if (!read.ok) {
+      toast(read.error);
+      return;
+    }
+    const res = parseBackup(read.text);
     if (!res.ok) {
       toast(res.error);
       return;
@@ -115,8 +120,12 @@ const onRulesFile = (e: Event) => {
   const file = input.files?.[0];
   input.value = "";
   if (!file) return;
-  void file.text().then((raw) => {
-    const res = parseRules(raw);
+  void readJsonTextFile(file).then((read) => {
+    if (!read.ok) {
+      toast(read.error);
+      return;
+    }
+    const res = parseRules(read.text);
     if (!res.ok) {
       toast(res.error);
       return;
@@ -131,8 +140,12 @@ const onTemplatesFile = (e: Event) => {
   const file = input.files?.[0];
   input.value = "";
   if (!file) return;
-  void file.text().then((raw) => {
-    const res = parseTemplates(raw);
+  void readJsonTextFile(file).then((read) => {
+    if (!read.ok) {
+      toast(read.error);
+      return;
+    }
+    const res = parseTemplates(read.text);
     if (!res.ok) {
       toast(res.error);
       return;

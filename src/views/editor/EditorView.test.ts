@@ -91,6 +91,32 @@ describe("EditorView 拖入", () => {
     wrapper.unmount();
   });
 
+  it("复制失败时提示错误而不是误报成功", async () => {
+    const store = useWorkspaceStore();
+    const id = store.createWorkspace();
+    store.setLeft(id, "需要复制的内容");
+    const writeText = vi
+      .spyOn(navigator.clipboard, "writeText")
+      .mockRejectedValueOnce(new Error("denied"));
+
+    const wrapper = mount(EditorView, { attachTo: document.body });
+    await nextTick();
+    await wrapper.get('button[aria-label="复制聚焦编辑器全部内容"]').trigger("click");
+
+    const { useToastStore } = await import("@/stores/toast");
+    await vi.waitFor(() => {
+      expect(useToastStore().toasts.map((item) => item.message)).toContain(
+        "无法写入剪贴板（浏览器可能未授权）",
+      );
+    });
+    expect(useToastStore().toasts.map((item) => item.message)).not.toContain(
+      "已复制聚焦编辑器全部内容",
+    );
+
+    writeText.mockRestore();
+    wrapper.unmount();
+  });
+
   it("普通文本拖入左编辑器并插入（落点坐标系不可用时退化到光标处）", async () => {
     const store = useWorkspaceStore();
     const id = store.createWorkspace();

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import StagingPanel from "@/components/shared/StagingPanel.vue";
 import { resetStores } from "@/test/resetStores";
@@ -12,6 +12,10 @@ import { useWorkspaceStore } from "@/stores/workspace";
 
 beforeEach(() => {
   resetStores();
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
 });
 
 function mountPanel() {
@@ -58,6 +62,22 @@ describe("StagingPanel 全局暂存区", () => {
     expect(wrapper.text()).toContain("全局暂存区");
     expect(wrapper.text()).toContain("a");
     expect(wrapper.text()).toContain("b");
+    wrapper.unmount();
+  });
+
+  it("复制条目失败时提示错误", async () => {
+    const staging = useStagingStore();
+    staging.add("复制内容");
+    vi.spyOn(navigator.clipboard, "writeText").mockRejectedValueOnce(new Error("denied"));
+    const wrapper = mountPanel();
+
+    await wrapper.get('[aria-label="复制"]').trigger("click");
+    await vi.waitFor(() => {
+      expect(useToastStore().toasts.map((item) => item.message)).toContain(
+        "无法写入剪贴板（浏览器可能未授权）",
+      );
+    });
+    expect(useToastStore().toasts.map((item) => item.message)).not.toContain("已复制");
     wrapper.unmount();
   });
 

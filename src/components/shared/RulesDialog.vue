@@ -7,6 +7,7 @@ import Input from "@/components/ui/input.vue";
 import Toggle from "@/components/ui/toggle.vue";
 import { uid } from "@/lib/utils";
 import { exportRules, parseRules } from "@/lib/backup";
+import { readJsonTextFile } from "@/lib/fileImport";
 import { useRulesStore } from "@/stores/rules";
 import { useToastStore } from "@/stores/toast";
 import type { ReplaceRule } from "@/types";
@@ -116,8 +117,12 @@ const save = () => {
 };
 
 const onImportFile = (file: File) => {
-  void file.text().then((raw) => {
-    const res = parseRules(raw);
+  void readJsonTextFile(file).then((read) => {
+    if (!read.ok) {
+      toast(read.error);
+      return;
+    }
+    const res = parseRules(read.text);
     if (!res.ok) {
       toast(res.error);
       return;

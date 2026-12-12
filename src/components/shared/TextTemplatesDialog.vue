@@ -8,6 +8,7 @@ import Input from "@/components/ui/input.vue";
 import Textarea from "@/components/ui/textarea.vue";
 import { uid } from "@/lib/utils";
 import { exportTextTemplates, parseTextTemplates } from "@/lib/backup";
+import { readJsonTextFile } from "@/lib/fileImport";
 import { useTextTemplatesStore } from "@/stores/textTemplates";
 import { useToastStore } from "@/stores/toast";
 import type { TextTemplate } from "@/types";
@@ -98,8 +99,12 @@ const save = () => {
 };
 
 const onImportFile = (file: File) => {
-  void file.text().then((raw) => {
-    const res = parseTextTemplates(raw);
+  void readJsonTextFile(file).then((read) => {
+    if (!read.ok) {
+      toast(read.error);
+      return;
+    }
+    const res = parseTextTemplates(read.text);
     if (!res.ok) {
       toast(res.error);
       return;

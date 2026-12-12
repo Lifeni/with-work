@@ -34,9 +34,13 @@ function cancelItemEdit() {
   editingItemId.value = null;
 }
 
-function copyItem(text: string) {
-  void navigator.clipboard.writeText(text);
-  toast("已复制");
+async function copyItem(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    toast("已复制");
+  } catch {
+    toast("无法写入剪贴板（浏览器可能未授权）");
+  }
 }
 
 function handleDragOver(event: DragEvent) {
