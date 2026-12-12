@@ -10,7 +10,7 @@
 - **平台**：现代桌面浏览器与可安装 PWA；窄屏可操作。
 - **许可证与可见性**：MIT；公开仓库。
 - **发布通道**：package 与 tag 使用 `v100.X.Y`；Vercel 部署静态站点，PWA 提供离线与更新提示。
-- **数据边界**：工作区、模板、规则、设置与最近文件保存在浏览器 IndexedDB / localStorage；编辑器内容不上传业务后端。
+- **数据边界**：工作区、模板、规则、设置与最近文件保存在浏览器 IndexedDB / localStorage；编辑器内容不上传业务后端。JSON 导入经大小检查、读取异常处理和逐项结构校验，备份上限 50MB。
 - **文档入口**：`docs/README.md`、`CHANGELOG.md`、`CONTRIBUTING.md`、`SECURITY.md`。
 - **最低验证**：`pnpm format:check`、`pnpm lint`、`pnpm test`、`pnpm build`；PWA 更新逻辑再加 `pnpm verify:pwa-update`。
 - **分支与发布**：功能分支合入 `main`；PR 当前不跑 CI，本地完成四项验证；tag 触发 CI，推送后检查 Vercel 部署状态。
@@ -20,7 +20,7 @@
 - **项目名**：with-work（中文名：一点微小的工作）
 - **定位**：工作辅助类 Web 应用，核心是文本处理（查找/替换、分割/排序、对比）
 - **技术栈**：Vue 3 + Vite 8 + TypeScript（strict）+ Tailwind CSS v4 + Naive UI（主题经 `n-config-provider` 与自身主题联动）+ Monaco Editor（锁 0.52.x）+ Pinia + Vitest + Playwright
-- **包管理器**：pnpm 12.21.0（由 `package.json` 的 `packageManager` 固定；勿混用其他包管理器，依赖变更通过 `pnpm add <pkg>` 完成，勿手动改 lockfile）
+- **包管理器**：pnpm 12.29.0（由 `package.json` 的 `packageManager` 固定；勿混用其他包管理器，依赖变更通过 `pnpm add <pkg>` 完成，勿手动改 lockfile；pnpm 12 的 overrides 写在 `pnpm-workspace.yaml`）
 - **部署**：Vercel（`vercel.json` 已配置，构建输出 `dist/`）
 - **构建与离线**：`pnpm run build` 执行类型检查 + 生产构建，输出 `dist/` 供 Vercel 静态部署；PWA 负责离线访问与安装。单文件 HTML 分发已下线。
 - **PWA**：vite-plugin-pwa（仅生产构建启用），manifest 图标由 `scripts/icons.mjs` 生成（`pnpm run icons`）；Service Worker 使用等待确认模式，启动、每小时、页面重新可见和网络恢复时检查更新，发现新版本后在右下角提示用户，确认前先落盘再刷新；设置页「关于」可手动检查并重新唤起更新提示，`pnpm verify:pwa-update` 用两次构建验证启动提示、手动检查、召回与激活链路
