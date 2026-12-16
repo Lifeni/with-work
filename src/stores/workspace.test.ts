@@ -22,4 +22,15 @@ describe("workspace store", () => {
     store.replaceAll([{ id: "w1", name: "导入", left: "内容", right: "" }]);
     expect(store.replaceGeneration).toBe(before + 1);
   });
+
+  it("删除工作区后新建复用最小未占用编号，不产生重名", () => {
+    const store = useWorkspaceStore();
+    const first = store.createWorkspace();
+    store.createWorkspace();
+    store.deleteWorkspace(first);
+
+    store.createWorkspace();
+
+    expect(store.workspaces.map((workspace) => workspace.name)).toEqual(["工作区 2", "工作区 1"]);
+  });
 });

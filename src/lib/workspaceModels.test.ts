@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   cleanupWorkspaceModels,
   findWorkspaceIdByModel,
@@ -11,6 +11,10 @@ beforeEach(() => {
   resetWorkspaceModels();
   localStorage.clear();
   useWorkspaceStore().replaceAll([]);
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("getWorkspaceModels", () => {
@@ -37,6 +41,18 @@ describe("getWorkspaceModels", () => {
 
   it("不存在的工作区返回 null", () => {
     expect(getWorkspaceModels("不存在的id")).toBeNull();
+  });
+
+  it("内容变化后防抖更新语言识别", () => {
+    vi.useFakeTimers();
+    const id = useWorkspaceStore().createWorkspace();
+    const pair = getWorkspaceModels(id)!;
+    expect(pair.left.getLanguageId()).toBe("plaintext");
+
+    pair.left.setValue('{"ok":true}');
+    vi.advanceTimersByTime(350);
+
+    expect(pair.left.getLanguageId()).toBe("json");
   });
 });
 

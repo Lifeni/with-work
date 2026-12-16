@@ -21,7 +21,7 @@ export interface MockModel {
     matchCase: boolean,
     wordSeparators: unknown,
     captureMatches: boolean,
-    limitResultCount: number,
+    limitResultCount?: number,
   ) => Array<{ range: MockRange; matches?: string[] }>;
   onDidChangeContent: (fn: () => void) => { dispose: () => void };
   getLineCount: () => number;
@@ -113,9 +113,9 @@ export function createMockEditor(initialValue = "", options: MockEditorOptions =
       endLineNumber: value.split("\n").length,
       endColumn: (value.split("\n").at(-1)?.length ?? 0) + 1,
     }),
-    findMatches: (query, _sr, isRegex, matchCase, _ws, captureMatches) => {
+    findMatches: (query, _sr, isRegex, matchCase, _ws, captureMatches, limitResultCount) => {
       if (!query) return [];
-      const flags = "g" + (isRegex || matchCase ? "" : "i");
+      const flags = "g" + (matchCase ? "" : "i");
       let re: RegExp;
       try {
         re = new RegExp(isRegex ? query : escapeRegExp(query), flags);
@@ -136,6 +136,7 @@ export function createMockEditor(initialValue = "", options: MockEditorOptions =
           matches: captureMatches ? [...m] : undefined,
         });
         if (m.index === re.lastIndex) re.lastIndex++;
+        if (typeof limitResultCount === "number" && results.length >= limitResultCount) break;
       }
       return results;
     },

@@ -17,7 +17,7 @@ import Input from "@/components/ui/input.vue";
 import RulesDialog from "@/components/shared/RulesDialog.vue";
 import Toggle from "@/components/ui/toggle.vue";
 import { setRuleApplyListener } from "@/lib/editorBridge";
-import { computeReplacement } from "@/lib/replace";
+import { applyReplacementsResult, computeReplacement } from "@/lib/replace";
 import { useDebounce } from "@/hooks/useDebounce";
 import { useRulesStore } from "@/stores/rules";
 import { useSettingsStore } from "@/stores/settings";
@@ -44,6 +44,7 @@ const isRegex = ref(false);
 const matchCase = ref(false);
 const highlightAll = ref(true);
 const matches = ref<MatchInfo[]>([]);
+const matchesTruncated = ref(false);
 const current = ref(0);
 const findError = ref<string | null>(null);
 const rulesOpen = ref(false);
@@ -123,6 +124,7 @@ function subscribeFocusedModel(ed: monaco.editor.IStandaloneCodeEditor | null) {
       decorationsRef.value?.clear();
       decorationsRef.value = null;
       matches.value = [];
+      matchesTruncated.value = false;
       current.value = 0;
       modelVersion.value++;
     }) ?? null;
@@ -162,6 +164,7 @@ watch(
       decorationsRef.value?.clear();
       decorationsRef.value = null;
       matches.value = [];
+      matchesTruncated.value = false;
       current.value = 0;
       findError.value = null;
       return;
@@ -174,6 +177,7 @@ watch(
         decorationsRef.value = null;
         findError.value = "正则表达式无效";
         matches.value = [];
+        matchesTruncated.value = false;
         current.value = 0;
         return;
       }
@@ -187,16 +191,19 @@ watch(
         matchCase.value,
         null,
         true,
-        10000,
+        10001,
       );
     } catch {
       findError.value = "正则表达式无效";
       matches.value = [];
+      matchesTruncated.value = false;
       current.value = 0;
       return;
     }
     findError.value = null;
-    const infos: MatchInfo[] = ms.map((m) => ({
+    matchesTruncated.value = ms.length > 10000;
+    const visibleMatches = matchesTruncated.value ? ms.slice(0, 10000) : ms;
+    const infos: MatchInfo[] = visibleMatches.map((m) => ({
       line: m.range.startLineNumber,
       col: m.range.startColumn,
       range: m.range,
@@ -231,23 +238,36 @@ function replaceOne() {
   ed.executeEdits("ww-replace", [
     { range: m.range, text: computeReplacement(replace.value, isRegex.value, m.text, m.groups) },
   ]);
+  ed.focus();
 }
 
 function replaceAll() {
   const ed = editor.value;
   if (!ed) return;
-  if (matches.value.length === 0) {
+  const model = ed.getModel();
+  if (!model || !debouncedFind.value) {
     toast("没有匹配项可替换");
     return;
   }
-  ed.executeEdits(
-    "ww-replace-all",
-    matches.value.map((m) => ({
-      range: m.range,
-      text: computeReplacement(replace.value, isRegex.value, m.text, m.groups),
-    })),
+  const source = model.getValue();
+  const result = applyReplacementsResult(
+    source,
+    debouncedFind.value,
+    replace.value,
+    isRegex.value,
+    matchCase.value,
   );
-  toast(`已替换 ${matches.value.length} 处`);
+  if (!result.ok) {
+    toast(result.error);
+    return;
+  }
+  if (result.text === source) {
+    toast("没有匹配项可替换");
+    return;
+  }
+  ed.executeEdits("ww-replace-all", [{ range: model.getFullModelRange(), text: result.text }]);
+  ed.focus();
+  toast(matchesTruncated.value ? "已替换全部匹配项" : `已替换 ${matches.value.length} 处`);
 }
 
 function applyRule(rule: ReplaceRule) {
@@ -308,16 +328,26 @@ defineExpose({ open });
         :aria-label="
           findError
             ? '正则表达式无效'
-            : matches.length > 0
-              ? `第 ${current + 1} 项，共 ${matches.length} 项匹配`
-              : '没有匹配项'
+            : matchesTruncated
+              ? `前 10000 项中当前第 ${current + 1} 项，仍有更多匹配`
+              : matches.length > 0
+                ? `第 ${current + 1} 项，共 ${matches.length} 项匹配`
+                : '没有匹配项'
         "
         :class="[
           'pointer-events-none absolute inset-y-0 right-2.5 flex items-center font-mono text-[10px]',
           findError ? 'text-destructive' : 'text-muted-foreground',
         ]"
       >
-        {{ findError ? "无效" : matches.length > 0 ? `${current + 1}/${matches.length}` : "0" }}
+        {{
+          findError
+            ? "无效"
+            : matchesTruncated
+              ? "10000+"
+              : matches.length > 0
+                ? `${current + 1}/${matches.length}`
+                : "0"
+        }}
       </span>
     </div>
     <div

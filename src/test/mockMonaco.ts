@@ -18,6 +18,9 @@ export const KeyCode = {
 
 export const editor = {
   setTheme: () => {},
+  setModelLanguage: (model: unknown, language: string) => {
+    (model as { setLanguage?: (next: string) => void }).setLanguage?.(language);
+  },
   createDiffEditor: () => ({
     setModel: () => {},
     dispose: () => {},
@@ -28,6 +31,7 @@ export const editor = {
   createModel: (value = "", language = "plaintext") => {
     let disposed = false;
     let current = value;
+    let currentLanguage = language;
     const listeners: Array<() => void> = [];
     const notify = () => listeners.forEach((fn) => fn());
 
@@ -41,11 +45,14 @@ export const editor = {
 
     return {
       getValue: () => current,
+      setLanguage: (next: string) => {
+        currentLanguage = next;
+      },
       setValue: (v: string) => {
         current = v;
         notify();
       },
-      getLanguageId: () => language,
+      getLanguageId: () => currentLanguage,
       getVersionId: () => 0,
       getLineCount: () => lines().length,
       getFullModelRange: () => ({

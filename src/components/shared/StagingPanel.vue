@@ -13,7 +13,12 @@ import StagingEntries from "@/components/shared/staging/StagingEntries.vue";
 import StagingTemplatePanel from "@/components/shared/staging/StagingTemplatePanel.vue";
 import Textarea from "@/components/ui/textarea.vue";
 import { cn } from "@/lib/utils";
-import { MAX_STAGING_WIDTH, MIN_STAGING_WIDTH, MIN_TEMPLATE_HEIGHT } from "@/lib/settingsMigration";
+import {
+  MAX_STAGING_WIDTH,
+  MAX_TEMPLATE_HEIGHT,
+  MIN_STAGING_WIDTH,
+  MIN_TEMPLATE_HEIGHT,
+} from "@/lib/settingsMigration";
 import { useStagingStore } from "@/stores/staging";
 import { useSettingsStore } from "@/stores/settings";
 import { useToastStore } from "@/stores/toast";
@@ -143,7 +148,7 @@ async function pasteFromClipboard() {
 
 function applyTemplateHeight(height: number) {
   const max = panelRef.value?.getBoundingClientRect().height;
-  const upper = Math.max(MIN_TEMPLATE_HEIGHT, max ? max * 0.7 : 640);
+  const upper = Math.min(MAX_TEMPLATE_HEIGHT, Math.max(MIN_TEMPLATE_HEIGHT, max ? max * 0.7 : 640));
   const next = Math.min(upper, Math.max(MIN_TEMPLATE_HEIGHT, Math.round(height)));
   templateHeight.value = next;
   settingsStore.setStagingTemplateHeight(next);
@@ -197,10 +202,10 @@ function startTemplateResize(event: MouseEvent) {
       )
     "
     :style="{
-      width: uiStore.stagingOpen ? `${stagingWidth}px` : '0px',
-      minWidth: uiStore.stagingOpen ? `${stagingWidth}px` : '0px',
-      maxWidth: uiStore.stagingOpen ? `${stagingWidth}px` : '0px',
-      flexBasis: uiStore.stagingOpen ? `${stagingWidth}px` : '0px',
+      width: uiStore.stagingOpen ? `min(${stagingWidth}px, 100vw)` : '0px',
+      minWidth: uiStore.stagingOpen ? `min(${stagingWidth}px, 100vw)` : '0px',
+      maxWidth: uiStore.stagingOpen ? '100vw' : '0px',
+      flexBasis: uiStore.stagingOpen ? `min(${stagingWidth}px, 100vw)` : '0px',
     }"
   >
     <div ref="panelRef" class="flex h-full min-w-0 flex-col overflow-hidden">
@@ -288,7 +293,7 @@ function startTemplateResize(event: MouseEvent) {
         />
       </div>
 
-      <StagingTemplatePanel :style="{ height: `${templateHeight}px` }" />
+      <StagingTemplatePanel :style="{ height: `${templateHeight}px`, maxHeight: '70%' }" />
 
       <ConfirmDialog
         :open="confirmClear"

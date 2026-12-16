@@ -21,7 +21,7 @@ import {
   restoreDropdownTriggerFocus,
 } from "@/components/ui/dropdown";
 import { joinText } from "@/lib/join";
-import { sortAlphabetical, sortByReference } from "@/lib/sort";
+import { applySortTemplate, sortAlphabetical } from "@/lib/sort";
 import { splitLines, splitText, type SplitDelimiter } from "@/lib/split";
 import { useSettingsStore } from "@/stores/settings";
 import { useTemplatesStore } from "@/stores/templates";
@@ -131,6 +131,7 @@ function applyToFocused(
   if (!src) return;
   const range = sel && !sel.isEmpty() ? sel : model.getFullModelRange();
   src.executeEdits("ww-in-place", [{ range, text }]);
+  src.focus();
 }
 
 function runInPlace(build: (input: string) => InPlaceResult) {
@@ -214,20 +215,20 @@ function runSort() {
     (candidate) => candidate.id === templateSelect.value,
   );
   if (template) {
-    const result = sortByReference(
-      items,
+    const result = applySortTemplate(
+      input,
       template.items,
-      prefixMatch.value || template.prefixMatch ? "prefix" : "exact",
+      Boolean(prefixMatch.value || template.prefixMatch),
     );
-    if (result.sorted.length === 0) {
-      toast("没有匹配的项目");
+    if (!result.ok) {
+      toast(result.error);
       return;
     }
-    applyToFocused(sel, model, [...result.sorted, ...result.unmatched].join("\n"));
+    applyToFocused(sel, model, result.text);
     toast(
-      result.unmatched.length > 0
-        ? `已按「${template.name}」排序 ${result.sorted.length} 项，${result.unmatched.length} 项未匹配已保留在末尾`
-        : `已按「${template.name}」排序 ${result.sorted.length} 项`,
+      result.unmatched > 0
+        ? `已按「${template.name}」排序 ${result.matched} 项，${result.unmatched} 项未匹配已保留在末尾`
+        : `已按「${template.name}」排序 ${result.matched} 项`,
     );
     return;
   }

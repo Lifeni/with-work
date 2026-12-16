@@ -11,11 +11,23 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   /** 整体替换（备份导入）代次；编辑器据此销毁旧 Model 与撤销历史 */
   const replaceGeneration = ref(0);
 
+  function nextDefaultName(): string {
+    const used = new Set(workspaces.value.map((workspace) => workspace.name));
+    const preferred = workspaces.value.length + 1;
+    if (!used.has(`工作区 ${preferred}`)) return `工作区 ${preferred}`;
+    for (let index = 1; index < preferred; index++) {
+      if (!used.has(`工作区 ${index}`)) return `工作区 ${index}`;
+    }
+    let index = preferred + 1;
+    while (used.has(`工作区 ${index}`)) index++;
+    return `工作区 ${index}`;
+  }
+
   function createWorkspace(name?: string): string {
     const id = nextId();
     const ws: Workspace = {
       id,
-      name: name?.trim() || `工作区 ${workspaces.value.length + 1}`,
+      name: name?.trim() || nextDefaultName(),
       left: "",
       right: "",
     };

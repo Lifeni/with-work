@@ -14,6 +14,26 @@ interface WorkspaceModels {
 }
 
 const cache = new Map<string, WorkspaceModels>();
+const LANGUAGE_DETECT_DEBOUNCE_MS = 350;
+const languageTimers = new WeakMap<monaco.editor.ITextModel, ReturnType<typeof setTimeout>>();
+
+function createTrackedModel(text: string) {
+  const model = monaco.editor.createModel(text, detectLanguage(text));
+  model.onDidChangeContent(() => {
+    const existing = languageTimers.get(model);
+    if (existing) clearTimeout(existing);
+    languageTimers.set(
+      model,
+      setTimeout(() => {
+        languageTimers.delete(model);
+        if (model.isDisposed()) return;
+        const next = detectLanguage(model.getValue());
+        if (model.getLanguageId() !== next) monaco.editor.setModelLanguage(model, next);
+      }, LANGUAGE_DETECT_DEBOUNCE_MS),
+    );
+  });
+  return model;
+}
 
 /** 获取工作区的模型对；首次访问时创建（内容来自 store），之后复用缓存 */
 export function getWorkspaceModels(wsId: string): WorkspaceModels | null {
@@ -21,8 +41,8 @@ export function getWorkspaceModels(wsId: string): WorkspaceModels | null {
   if (cached) return cached;
   const ws = useWorkspaceStore().workspaces.find((w) => w.id === wsId);
   if (!ws) return null;
-  const left = monaco.editor.createModel(ws.left ?? "", detectLanguage(ws.left ?? ""));
-  const right = monaco.editor.createModel(ws.right ?? "", detectLanguage(ws.right ?? ""));
+  const left = createTrackedModel(ws.left ?? "");
+  const right = createTrackedModel(ws.right ?? "");
   const pair = { left, right };
   cache.set(wsId, pair);
   return pair;

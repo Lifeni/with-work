@@ -74,7 +74,7 @@ async function update() {
       v-if="visible"
       role="status"
       aria-live="polite"
-      class="fixed right-3 bottom-10 z-[2100] w-[min(360px,calc(100vw-24px))] rounded-lg border border-border bg-card p-3 text-card-foreground shadow-xl"
+      class="fixed right-3 bottom-3 z-[2100] w-[min(360px,calc(100vw-24px))] rounded-lg border border-border bg-card p-3 text-card-foreground shadow-xl"
     >
       <div class="flex gap-2.5">
         <span

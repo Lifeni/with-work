@@ -20,6 +20,8 @@ export const MIN_STAGING_WIDTH = 280;
 export const MAX_STAGING_WIDTH = 560;
 /** 模板区最小高度（与拖动调节一致） */
 export const MIN_TEMPLATE_HEIGHT = 160;
+/** 模板区持久化高度上限，避免异常数据撑坏布局 */
+export const MAX_TEMPLATE_HEIGHT = 960;
 
 function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v));
@@ -75,7 +77,13 @@ export function normalizeSettings(raw: unknown): AppSettings {
       : { editorSplit: clamp(editorSplit, MIN_EDITOR_SPLIT, MAX_EDITOR_SPLIT) }),
     ...(stagingTemplateHeight === undefined
       ? {}
-      : { stagingTemplateHeight: Math.max(MIN_TEMPLATE_HEIGHT, stagingTemplateHeight) }),
+      : {
+          stagingTemplateHeight: clamp(
+            stagingTemplateHeight,
+            MIN_TEMPLATE_HEIGHT,
+            MAX_TEMPLATE_HEIGHT,
+          ),
+        }),
     ...(hiddenEditorToolbarItems === undefined ? {} : { hiddenEditorToolbarItems }),
     ...(hiddenTextToolIds === undefined ? {} : { hiddenTextToolIds }),
   };

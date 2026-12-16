@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
+import { nextTick } from "vue";
 import StagingPanel from "@/components/shared/StagingPanel.vue";
 import { resetStores } from "@/test/resetStores";
 import { useRulesStore } from "@/stores/rules";
@@ -95,6 +96,46 @@ describe("StagingPanel 全局暂存区", () => {
     await saveBtn!.trigger("click");
 
     expect(staging.items[0].text).toBe("修改后的文本");
+  });
+
+  it("暂存条目编辑普通 Enter 不提交，Ctrl+Enter 保存并恢复编辑按钮焦点", async () => {
+    const staging = useStagingStore();
+    staging.add("原始文本");
+    const id = staging.items[0].id;
+    const wrapper = mountPanel();
+
+    await wrapper.get(".cursor-grab").trigger("dblclick");
+    await nextTick();
+    const editArea = wrapper.findAll("textarea")[1];
+    expect(document.activeElement).toBe(editArea.element);
+    await editArea.setValue("更新后的文本");
+    await editArea.trigger("keydown", { key: "Enter" });
+    expect(wrapper.findAll("textarea")).toHaveLength(2);
+
+    await editArea.trigger("keydown", { key: "Enter", ctrlKey: true });
+    await nextTick();
+
+    expect(staging.items[0].text).toBe("更新后的文本");
+    expect(document.activeElement?.getAttribute("data-staging-edit")).toBe(id);
+    wrapper.unmount();
+  });
+
+  it("暂存条目编辑按 Esc 取消并恢复编辑按钮焦点", async () => {
+    const staging = useStagingStore();
+    staging.add("保持原文");
+    const id = staging.items[0].id;
+    const wrapper = mountPanel();
+
+    await wrapper.get(".cursor-grab").trigger("dblclick");
+    await nextTick();
+    const editArea = wrapper.findAll("textarea")[1];
+    await editArea.setValue("不应保存");
+    await editArea.trigger("keydown", { key: "Escape" });
+    await nextTick();
+
+    expect(staging.items[0].text).toBe("保持原文");
+    expect(document.activeElement?.getAttribute("data-staging-edit")).toBe(id);
+    wrapper.unmount();
   });
 
   it("清空需要确认弹窗确认", async () => {
@@ -244,6 +285,48 @@ describe("StagingPanel 模板区", () => {
     wrapper.unmount();
   });
 
+  it("快捷排序遵循模板的开头匹配属性", async () => {
+    const workspace = useWorkspaceStore();
+    const id = workspace.createWorkspace();
+    workspace.setLeft(id, "青岛西海岸\n上海\n济南市");
+    useTemplatesStore().addTemplate({
+      id: "t-prefix",
+      name: "城市前缀",
+      items: ["济南", "青岛"],
+      prefixMatch: true,
+    });
+    const wrapper = mountPanel();
+
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text() === "排序模板")!
+      .trigger("click");
+    await wrapper.get('[aria-label="按此模板排序编辑器文本"]').trigger("click");
+
+    expect(workspace.workspaces.find((item) => item.id === id)?.left).toBe(
+      "济南市\n青岛西海岸\n上海",
+    );
+    wrapper.unmount();
+  });
+
+  it("快捷排序零匹配时不改写缩进与空行", async () => {
+    const workspace = useWorkspaceStore();
+    const id = workspace.createWorkspace();
+    workspace.setLeft(id, "甲\n\n  乙  ");
+    useTemplatesStore().addTemplate({ id: "t-none", name: "无关模板", items: ["丙"] });
+    const wrapper = mountPanel();
+
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text() === "排序模板")!
+      .trigger("click");
+    await wrapper.get('[aria-label="按此模板排序编辑器文本"]').trigger("click");
+
+    expect(workspace.workspaces.find((item) => item.id === id)?.left).toBe("甲\n\n  乙  ");
+    expect(useToastStore().toasts.map((item) => item.message)).toContain("没有匹配的项目");
+    wrapper.unmount();
+  });
+
   it("编辑器尚未挂载时插入文本模板不会覆盖现有内容", async () => {
     const workspace = useWorkspaceStore();
     const id = workspace.createWorkspace();
@@ -306,7 +389,7 @@ describe("StagingPanel 收起与尺寸调节", () => {
     expect(settings.stagingWidth).toBe(360);
     // 拖动时直接写 DOM 样式：面板根元素宽度跟随（wrapper.element 是挂载容器，需向下查找）
     const root = wrapper.find("div.bg-card").element as HTMLElement;
-    expect(root.style.width).toBe("360px");
+    expect(root.style.width).toBe("min(360px, 100vw)");
     wrapper.unmount();
   });
 

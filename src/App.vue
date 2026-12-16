@@ -78,7 +78,7 @@ const themeOverrides = computed(() => createNaiveThemeOverrides(resolvedTheme.va
     :locale="zhCN"
     :date-locale="dateZhCN"
   >
-    <div class="flex h-screen flex-col overflow-hidden bg-background text-foreground">
+    <div class="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
       <a
         href="#ww-editor-main"
         class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[300] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:text-primary-foreground focus:shadow-lg"

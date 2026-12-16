@@ -1,6 +1,37 @@
+import { splitLines } from "./split";
+
 export interface SortResult {
   sorted: string[];
   unmatched: string[];
+}
+
+export type ApplySortTemplateResult =
+  | {
+      ok: true;
+      text: string;
+      matched: number;
+      unmatched: number;
+      total: number;
+    }
+  | { ok: false; error: string };
+
+/** 按模板对多行文本排序；零匹配时返回错误，避免无意义地重写空白格式 */
+export function applySortTemplate(
+  input: string,
+  reference: string[],
+  prefixMatch = false,
+): ApplySortTemplateResult {
+  const items = splitLines(input);
+  if (items.length === 0) return { ok: false, error: "没有可排序的内容" };
+  const result = sortByReference(items, reference, prefixMatch ? "prefix" : "exact");
+  if (result.sorted.length === 0) return { ok: false, error: "没有匹配的项目" };
+  return {
+    ok: true,
+    text: [...result.sorted, ...result.unmatched].join("\n"),
+    matched: result.sorted.length,
+    unmatched: result.unmatched.length,
+    total: items.length,
+  };
 }
 
 /** 匹配模式：精确匹配（默认） / 以参考列表项开头即匹配 */

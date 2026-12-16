@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sortAlphabetical, sortByReference } from "./sort";
+import { applySortTemplate, sortAlphabetical, sortByReference } from "./sort";
 
 describe("sortByReference", () => {
   it("按参考列表顺序排列", () => {
@@ -80,5 +80,24 @@ describe("sortAlphabetical", () => {
     const items = ["b", "a"];
     sortAlphabetical(items, "asc");
     expect(items).toEqual(["b", "a"]);
+  });
+});
+
+describe("applySortTemplate", () => {
+  it("按模板排序并返回匹配与未匹配数量", () => {
+    expect(applySortTemplate("青岛西海岸\n上海\n济南市", ["济南", "青岛"], true)).toEqual({
+      ok: true,
+      text: "济南市\n青岛西海岸\n上海",
+      matched: 2,
+      unmatched: 1,
+      total: 3,
+    });
+  });
+
+  it("零匹配时拒绝重写原文", () => {
+    expect(applySortTemplate("甲\n\n乙 ", ["无关"])).toEqual({
+      ok: false,
+      error: "没有匹配的项目",
+    });
   });
 });

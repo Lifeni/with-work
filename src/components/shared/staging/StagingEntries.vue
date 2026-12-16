@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { nextTick, ref } from "vue";
 import { Copy, FileDiff, Pencil, Trash } from "@vicons/tabler";
 import ConfirmDialog from "@/components/shared/ConfirmDialog.vue";
 import TooltipIconButton from "@/components/ui/tooltip-icon-button.vue";
@@ -13,6 +13,7 @@ import { useToastStore } from "@/stores/toast";
 const stagingStore = useStagingStore();
 const toast = useToastStore().push;
 const { startCardDrag } = useCardDrag();
+const zoneRef = ref<HTMLDivElement | null>(null);
 const editingItemId = ref<string | null>(null);
 const editDraft = ref("");
 const pendingDelete = ref<{ id: string; name: string } | null>(null);
@@ -23,15 +24,32 @@ function startItemEdit(id: string) {
   if (!item) return;
   editingItemId.value = id;
   editDraft.value = item.text;
+  void nextTick(() =>
+    zoneRef.value
+      ?.querySelector<HTMLTextAreaElement>('textarea[aria-label="编辑暂存区条目"]')
+      ?.focus(),
+  );
+}
+
+function restoreEditFocus(id: string) {
+  void nextTick(() => {
+    zoneRef.value?.querySelector<HTMLElement>(`[data-staging-edit="${id}"]`)?.focus();
+  });
 }
 
 function saveItemEdit() {
-  if (editingItemId.value) stagingStore.updateItem(editingItemId.value, editDraft.value);
+  const id = editingItemId.value;
+  if (id) {
+    stagingStore.updateItem(id, editDraft.value);
+    restoreEditFocus(id);
+  }
   editingItemId.value = null;
 }
 
 function cancelItemEdit() {
+  const id = editingItemId.value;
   editingItemId.value = null;
+  if (id) restoreEditFocus(id);
 }
 
 async function copyItem(text: string) {
@@ -65,6 +83,7 @@ function handleDrop(event: DragEvent) {
 
 <template>
   <div
+    ref="zoneRef"
     data-testid="staging-drop-zone"
     :class="
       cn(
@@ -88,10 +107,10 @@ function handleDrop(event: DragEvent) {
         <template v-if="editingItemId === item.id">
           <textarea
             v-model="editDraft"
-            autofocus
             rows="3"
             aria-label="编辑暂存区条目"
-            @keydown.enter.exact.prevent="saveItemEdit"
+            @keydown.enter.ctrl.exact.prevent="saveItemEdit"
+            @keydown.enter.meta.exact.prevent="saveItemEdit"
             @keydown.esc="cancelItemEdit"
             class="w-full resize-none rounded border border-border bg-background p-1.5 text-xs outline-none focus:ring-1 focus:ring-ring"
           />
@@ -131,6 +150,7 @@ function handleDrop(event: DragEvent) {
               <div class="flex-1" />
               <TooltipIconButton
                 title="编辑"
+                :data-staging-edit="item.id"
                 @click="startItemEdit(item.id)"
                 class="rounded p-0.5 hover:bg-accent hover:text-accent-foreground"
               >

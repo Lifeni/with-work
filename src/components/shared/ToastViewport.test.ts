@@ -16,6 +16,8 @@ describe("ToastViewport", () => {
     const region = wrapper.get('[role="status"]');
 
     expect(region.attributes("aria-live")).toBe("polite");
+    expect(region.classes()).toContain("right-3");
+    expect(region.classes()).toContain("bottom-32");
     expect(region.text()).toContain("已保存");
     wrapper.unmount();
   });

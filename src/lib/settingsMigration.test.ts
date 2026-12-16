@@ -62,6 +62,8 @@ describe("normalizeSettings", () => {
     expect(normalizeSettings({ fontSize: 1 }).fontSize).toBe(10);
     expect(normalizeSettings({ editorSplit: 5 }).editorSplit).toBe(0.75);
     expect(normalizeSettings({ editorSplit: -1 }).editorSplit).toBe(0.25);
+    expect(normalizeSettings({ stagingTemplateHeight: 99999 }).stagingTemplateHeight).toBe(960);
+    expect(normalizeSettings({ stagingTemplateHeight: 10 }).stagingTemplateHeight).toBe(160);
   });
 
   it("非对象输入返回默认设置", () => {

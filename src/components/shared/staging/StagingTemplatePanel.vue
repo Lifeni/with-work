@@ -12,8 +12,7 @@ import { getToolInput } from "@/lib/applyTool";
 import { getActiveEditor } from "@/lib/editorBridge";
 import { hasDragType } from "@/lib/drag";
 import { applyReplacementsResult } from "@/lib/replace";
-import { sortByReference } from "@/lib/sort";
-import { splitLines } from "@/lib/split";
+import { applySortTemplate } from "@/lib/sort";
 import { cn, uid } from "@/lib/utils";
 import { useRulesStore } from "@/stores/rules";
 import { useTemplatesStore } from "@/stores/templates";
@@ -72,23 +71,26 @@ function applyTemplate(template: SortTemplate) {
     toast("编辑器没有可排序的内容");
     return;
   }
-  const lines = splitLines(input);
-  const result = sortByReference(lines, template.items);
-  const text = [...result.sorted, ...result.unmatched].join("\n");
+  const result = applySortTemplate(input, template.items, Boolean(template.prefixMatch));
+  if (!result.ok) {
+    toast(result.error);
+    return;
+  }
   const editor = getActiveEditor();
   const model = editor?.getModel();
   const selection = editor?.getSelection();
   if (editor && model && selection && !selection.isEmpty()) {
-    editor.executeEdits("ww-template", [{ range: selection, text }]);
+    editor.executeEdits("ww-template", [{ range: selection, text: result.text }]);
   } else if (editor && model) {
-    editor.executeEdits("ww-template", [{ range: model.getFullModelRange(), text }]);
+    editor.executeEdits("ww-template", [{ range: model.getFullModelRange(), text: result.text }]);
   } else {
     const workspaceStore = useWorkspaceStore();
-    if (workspaceStore.activeId) workspaceStore.setLeft(workspaceStore.activeId, text);
+    if (workspaceStore.activeId) workspaceStore.setLeft(workspaceStore.activeId, result.text);
   }
+  editor?.focus();
   toast(
     `已按模板「${template.name}」排序` +
-      (result.unmatched.length > 0 ? `，${result.unmatched.length} 项未匹配已保留在末尾` : ""),
+      (result.unmatched > 0 ? `，${result.unmatched} 项未匹配已保留在末尾` : ""),
   );
 }
 

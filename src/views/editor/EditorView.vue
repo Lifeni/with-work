@@ -306,6 +306,7 @@ function clearFocusedContent() {
     return;
   }
   ed.executeEdits("ww-clear", [{ range: model.getFullModelRange(), text: "" }]);
+  ed.focus();
   toast("已清空聚焦编辑器（Ctrl+Z 可撤销）");
 }
 
@@ -327,6 +328,7 @@ function extractEditorDifferences() {
   }
   wsStore.setLeft(current.id, result.left);
   wsStore.setRight(current.id, result.right);
+  focusedEditor.value?.focus();
   toast("已提取两侧独有差异（两侧可分别 Ctrl+Z 撤销）");
 }
 
@@ -379,6 +381,7 @@ function applyRuleDrop(ed: monaco.editor.IStandaloneCodeEditor, ruleId: string) 
     return;
   }
   ed.executeEdits("ww-rule-drop", [{ range: model.getFullModelRange(), text: result.text }]);
+  ed.focus();
   toast(`已按规则「${rule.name}」替换`);
 }
 

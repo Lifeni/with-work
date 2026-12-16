@@ -55,7 +55,7 @@ describe("PwaUpdatePrompt", () => {
     expect(prompt.text()).toContain("发现新版本");
     expect(prompt.classes()).toContain("fixed");
     expect(prompt.classes()).toContain("right-3");
-    expect(prompt.classes()).toContain("bottom-10");
+    expect(prompt.classes()).toContain("bottom-3");
     expect(prompt.classes()).toContain("z-[2100]");
     expect(wrapper.findAll("button").map((button) => button.text())).toEqual(["稍后", "立即更新"]);
     wrapper.unmount();

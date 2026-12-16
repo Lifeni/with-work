@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import { NDropdown, NSelect } from "naive-ui";
 import FindReplacePanel from "@/views/editor/FindReplacePanel.vue";
@@ -210,6 +210,7 @@ describe("FindReplacePanel 编辑器订阅", () => {
 describe("FindReplacePanel 替换", () => {
   it("全部替换把聚焦编辑器全部匹配替换", async () => {
     const { wrapper, focused } = mountPanel("a1\na2\na3");
+    const focusSpy = vi.spyOn(focused.editor, "focus");
     await typeFind(wrapper, "a");
 
     const replaceInput = wrapper.find('input[placeholder="替换为"]');
@@ -218,6 +219,24 @@ describe("FindReplacePanel 替换", () => {
     await btn!.trigger("click");
 
     expect(focused.getValue()).toBe("X1\nX2\nX3");
+    expect(focusSpy).toHaveBeenCalled();
+    wrapper.unmount();
+  });
+
+  it("匹配超过 10000 处时明确标记并仍能全部替换", async () => {
+    const source = Array.from({ length: 10005 }, () => "a").join("\n");
+    const { wrapper, focused } = mountPanel(source);
+    await typeFind(wrapper, "a");
+
+    expect(wrapper.text()).toContain("10000+");
+    await wrapper.find('input[placeholder="替换为"]').setValue("X");
+    await wrapper
+      .findAll("button")
+      .find((button) => button.text() === "全部替换")!
+      .trigger("click");
+
+    expect(focused.getValue()).toBe(Array.from({ length: 10005 }, () => "X").join("\n"));
+    expect(useToastStore().toasts.map((toast) => toast.message)).toContain("已替换全部匹配项");
     wrapper.unmount();
   });
 
@@ -550,6 +569,9 @@ describe("FindReplacePanel 排序", () => {
     await btn!.trigger("click");
 
     expect(focused.getValue()).toBe("济南\n青岛\n北京");
+    expect(useToastStore().toasts.map((toast) => toast.message)).toContain(
+      "已按「城市」排序 2 项，1 项未匹配已保留在末尾",
+    );
     wrapper.unmount();
   });
 
