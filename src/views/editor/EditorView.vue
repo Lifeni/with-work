@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import {
   ArrowsLeftRight,
   ArrowsUpDown,
@@ -17,7 +16,7 @@ import {
   ListNumbers,
   Trash,
 } from "@vicons/tabler";
-import MonacoEditor from "@/components/shared/MonacoEditor.vue";
+import CodeMirrorEditor from "@/components/shared/CodeMirrorEditor.vue";
 import DiffEditor from "@/components/shared/DiffEditor.vue";
 import FloatingEditorToolbar from "@/components/shared/FloatingEditorToolbar.vue";
 import AppDialog from "@/components/ui/dialog.vue";
@@ -26,22 +25,25 @@ import FindReplacePanel from "@/views/editor/FindReplacePanel.vue";
 import { useFileActions } from "@/views/editor/useFileActions";
 import { detectLanguage } from "@/lib/detect";
 import { setActiveEditor } from "@/lib/editorBridge";
+import { EditorKeyCode, EditorKeyMod } from "@/lib/editor/keybindings";
+import type { EditorDocument, EditorInstance, EditorOptions } from "@/lib/editor/types";
 import { resolveEditorFontFamily } from "@/lib/editorFontFamily";
 import { hasDragType } from "@/lib/drag";
 import { usePointerResize } from "@/hooks/usePointerResize";
 import { readTextFile } from "@/lib/fileImport";
 import { extractUniqueDifferences } from "@/lib/extractDifferences";
 import { applyReplacementsResult } from "@/lib/replace";
+import { sortAlphabetical } from "@/lib/sort";
 import { splitLines } from "@/lib/split";
 import { resolveTheme } from "@/lib/theme";
 import { MAX_EDITOR_SPLIT, MIN_EDITOR_SPLIT } from "@/lib/settingsMigration";
 import { cn, uid } from "@/lib/utils";
 import {
-  cleanupWorkspaceModels,
-  findWorkspaceIdByModel,
-  getWorkspaceModels,
-  resetWorkspaceModels,
-} from "@/lib/workspaceModels";
+  cleanupWorkspaceDocuments,
+  findWorkspaceIdByDocument,
+  getWorkspaceDocuments,
+  resetWorkspaceDocuments,
+} from "@/lib/workspaceDocuments";
 import { useRulesStore } from "@/stores/rules";
 import { useSettingsStore } from "@/stores/settings";
 import { useStagingStore } from "@/stores/staging";
@@ -62,48 +64,64 @@ type CardDropDetail = {
   clientY?: number;
 };
 
-/**
- * 额外快捷键（仅注册 Monaco standalone 未内置的键位；
- * Ctrl+D、Ctrl+Shift+L、Ctrl+Shift+K、Ctrl+Enter、Ctrl+Shift+Enter、Alt+↑/↓、
- * Shift+Alt+↑/↓ 等已由 Monaco 原生绑定，覆盖注册反而会破坏原生行为）
- */
+function editCurrentText(editor: EditorInstance, transform: (text: string) => string) {
+  const document = editor.getDocument();
+  if (!document) return;
+  const selection = editor.getSelection();
+  const range = selection && !selection.isEmpty() ? selection : document.getFullRange();
+  const input = document.getValueInRange(range);
+  const output = transform(input);
+  if (output !== input) editor.executeEdits("ww-shortcut", [{ range, text: output }]);
+  editor.focus();
+}
+
+function transformLines(text: string, transform: (lines: string[]) => string[]): string {
+  return transform(text.split(/\r\n?|\n/)).join("\n");
+}
+
+/** 额外快捷键；基础多光标与行移动由 CodeMirror defaultKeymap 提供 */
 const EXTRA_KEYBINDINGS: Array<{
   id: string;
   label: string;
   keybinding: number;
-  command: string;
+  run: (editor: EditorInstance) => void;
 }> = [
-  // 文本转换
   {
     id: "ww.transform-uppercase",
     label: "转换为大写",
-    keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyU,
-    command: "editor.action.transformToUppercase",
+    keybinding: EditorKeyMod.CtrlCmd | EditorKeyMod.Shift | EditorKeyCode.KeyU,
+    run: (editor) => editCurrentText(editor, (text) => text.toUpperCase()),
   },
-  // 行处理（无标准键位，选用不冲突的组合）
   {
     id: "ww.sort-lines-asc",
     label: "升序排序行",
-    keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyJ,
-    command: "editor.action.sortLinesAscending",
+    keybinding: EditorKeyMod.CtrlCmd | EditorKeyMod.Shift | EditorKeyCode.KeyJ,
+    run: (editor) =>
+      editCurrentText(editor, (text) =>
+        transformLines(text, (lines) => sortAlphabetical(lines, "asc")),
+      ),
   },
   {
     id: "ww.sort-lines-desc",
     label: "降序排序行",
-    keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyJ,
-    command: "editor.action.sortLinesDescending",
+    keybinding: EditorKeyMod.CtrlCmd | EditorKeyMod.Alt | EditorKeyCode.KeyJ,
+    run: (editor) =>
+      editCurrentText(editor, (text) =>
+        transformLines(text, (lines) => sortAlphabetical(lines, "desc")),
+      ),
   },
   {
     id: "ww.remove-duplicate-lines",
     label: "删除重复行",
-    keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyMod.Alt | monaco.KeyCode.KeyR,
-    command: "editor.action.removeDuplicateLines",
+    keybinding: EditorKeyMod.CtrlCmd | EditorKeyMod.Alt | EditorKeyCode.KeyR,
+    run: (editor) =>
+      editCurrentText(editor, (text) => transformLines(text, (lines) => [...new Set(lines)])),
   },
   {
     id: "ww.trim-trailing-whitespace",
     label: "修剪行尾空格",
-    keybinding: monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyT,
-    command: "editor.action.trimTrailingWhitespace",
+    keybinding: EditorKeyMod.CtrlCmd | EditorKeyMod.Shift | EditorKeyCode.KeyT,
+    run: (editor) => editCurrentText(editor, (text) => text.replace(/[ \t]+$/gm, "")),
   },
 ];
 
@@ -117,49 +135,40 @@ const ws = computed(() => wsStore.workspaces.find((w) => w.id === wsStore.active
 const left = computed(() => ws.value?.left ?? "");
 const right = computed(() => ws.value?.right ?? "");
 
-const leftModel = computed(() =>
-  ws.value ? (getWorkspaceModels(ws.value.id)?.left ?? null) : null,
+const leftDocument = computed(() =>
+  ws.value ? (getWorkspaceDocuments(ws.value.id)?.left ?? null) : null,
 );
-const rightModel = computed(() =>
-  ws.value ? (getWorkspaceModels(ws.value.id)?.right ?? null) : null,
+const rightDocument = computed(() =>
+  ws.value ? (getWorkspaceDocuments(ws.value.id)?.right ?? null) : null,
 );
 
-const leftEditor = ref<monaco.editor.IStandaloneCodeEditor | null>(null);
-const rightEditor = ref<monaco.editor.IStandaloneCodeEditor | null>(null);
+const leftEditor = ref<EditorInstance | null>(null);
+const rightEditor = ref<EditorInstance | null>(null);
 const focused = ref<Side>("left");
 // 对比弹窗：手动打开，不影响两个编辑器的位置与状态
 const diffOpen = ref(false);
 const panelRef = ref<InstanceType<typeof FindReplacePanel> | null>(null);
 const editorAreaRef = ref<HTMLDivElement | null>(null);
 
-// 主题解析复用 lib/theme（system 跟随系统），此处只做「主题名 → Monaco 主题名」映射
-const theme = computed<string>(() =>
-  resolveTheme(settingsStore.theme) === "dark" ? "vs-dark" : "light",
-);
+const theme = computed<string>(() => resolveTheme(settingsStore.theme));
 
-// 编辑器选项：computed 响应设置变化（字号/字体/换行修改后实时推给 Monaco updateOptions）
-const editorOptions = computed<monaco.editor.IStandaloneEditorConstructionOptions>(() => ({
-  minimap: { enabled: true, scale: 1 },
+const baseEditorOptions = computed<EditorOptions>(() => ({
   fontSize: settingsStore.fontSize,
   fontFamily: resolveEditorFontFamily(settingsStore.editorFontFamily),
-  wordWrap: settingsStore.wordWrap ? "on" : "off",
-  automaticLayout: true,
-  scrollBeyondLastLine: false,
-  renderLineHighlight: "all",
-  tabSize: 4,
-  padding: { top: 10, bottom: 10 },
-  scrollbar: { verticalScrollbarSize: 10, horizontalScrollbarSize: 10 },
-  smoothScrolling: true,
-  cursorBlinking: "smooth",
-  fixedOverflowWidgets: true,
-  // 关闭 Monaco 原生拖拽与拖入功能：拖入文本会走 snippet/paste 解析（$0 被展开/变形），
-  // 全部拖放由包裹层的捕获事件接管
-  dragAndDrop: false,
-  dropIntoEditor: { enabled: false },
+  wordWrap: settingsStore.wordWrap,
 }));
+const leftEditorOptions = computed<EditorOptions>(() => ({
+  ...baseEditorOptions.value,
+  ariaLabel: "左侧编辑器",
+}));
+const rightEditorOptions = computed<EditorOptions>(() => ({
+  ...baseEditorOptions.value,
+  ariaLabel: "右侧编辑器",
+}));
+const leftLanguage = computed(() => detectLanguage(left.value));
+const rightLanguage = computed(() => detectLanguage(right.value));
 
-// VS Code 风格快捷键：多光标 / 行操作 / 文本转换 / 行处理（作用于当前编辑器）
-function mountEditor(ed: monaco.editor.IStandaloneCodeEditor, side: Side) {
+function mountEditor(ed: EditorInstance, side: Side) {
   if (side === "left") leftEditor.value = ed;
   else rightEditor.value = ed;
   // 初次挂载时只登记与当前高亮侧一致的编辑器；焦点事件随后会正常切换。
@@ -171,21 +180,20 @@ function mountEditor(ed: monaco.editor.IStandaloneCodeEditor, side: Side) {
   ed.onDidChangeCursorPosition((e) =>
     statusStore.setCursor(e.position.lineNumber, e.position.column),
   );
-  ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyF, () => panelRef.value?.open());
-  ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyH, () => panelRef.value?.open());
+  ed.addCommand(EditorKeyMod.CtrlCmd | EditorKeyCode.KeyF, () => panelRef.value?.open());
+  ed.addCommand(EditorKeyMod.CtrlCmd | EditorKeyCode.KeyH, () => panelRef.value?.open());
   // Ctrl+S：绑定原文件时直接写回，否则下载；Ctrl+Shift+S 走系统“另存为”
-  ed.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => void saveFocused());
+  ed.addCommand(EditorKeyMod.CtrlCmd | EditorKeyCode.KeyS, () => void saveFocused());
   ed.addCommand(
-    monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyS,
+    EditorKeyMod.CtrlCmd | EditorKeyMod.Shift | EditorKeyCode.KeyS,
     () => void saveFocusedAs(focused.value),
   );
-  // 额外快捷键（不覆盖 Monaco 原生绑定）
-  for (const { id, label, keybinding, command } of EXTRA_KEYBINDINGS) {
+  for (const { id, label, keybinding, run } of EXTRA_KEYBINDINGS) {
     ed.addAction({
       id,
       label,
       keybindings: [keybinding],
-      run: () => ed.trigger("keyboard", command, null),
+      run: () => run(ed),
     });
   }
 }
@@ -205,18 +213,18 @@ onUnmounted(() => {
   setActiveEditor(null);
 });
 
-// 备份整体导入等 replaceAll 操作会复用相同 ID；先解除当前挂载并销毁全部旧 Model，
+// 备份整体导入等 replaceAll 操作会复用相同 ID；先解除当前挂载并销毁全部旧文档，
 // 避免旧内容或导入前的撤销栈重新写回新工作区。
 watch(
   () => wsStore.replaceGeneration,
   () => {
-    leftEditor.value?.setModel(null);
-    rightEditor.value?.setModel(null);
-    resetWorkspaceModels();
+    leftEditor.value?.setDocument(null);
+    rightEditor.value?.setDocument(null);
+    resetWorkspaceDocuments();
   },
 );
 
-// 无工作区时（全部删除）：清空编辑器引用，避免对已释放实例调用 setModel 崩溃
+// 无工作区时（全部删除）：清空编辑器引用，避免对已释放实例调用 setDocument 崩溃
 watch(
   () => wsStore.workspaces.length,
   (n) => {
@@ -225,28 +233,39 @@ watch(
       rightEditor.value = null;
       setActiveEditor(null);
     }
-    // 工作区被删除时清理对应 Model（防内存泄漏）
+    // 工作区被删除时清理对应文档（防内存泄漏）
     const ids = new Set(wsStore.workspaces.map((w) => w.id));
-    cleanupWorkspaceModels(ids);
+    cleanupWorkspaceDocuments(ids);
   },
   { immediate: true },
 );
 
-// store 内容变化（交换/复制到另一侧/备份导入等直接改 store 的操作）时同步到 Model，
-// 保证 Model 与 store 一致（否则切回工作区时会显示陈旧内容）；executeEdits 保留可撤销。
-// 注意：仅当编辑器当前挂载的 Model 正是目标工作区的 Model 时才同步——
-// 切换工作区的换绑滞后窗口内编辑器仍挂着旧 Model，盲目写入会把内容串到其他地方。
+// store 内容变化（交换/复制到另一侧/备份导入等直接改 store 的操作）时同步到文档，
+// 保证文档与 store 一致（否则切回工作区时会显示陈旧内容）；executeEdits 保留可撤销。
+// 仅当编辑器当前挂载的文档正是目标工作区文档时才同步，避免换绑滞后窗口串写。
 watch([left, right], () => {
   const wsId = ws.value?.id;
-  const target = wsId ? getWorkspaceModels(wsId) : null;
-  const lm = leftEditor.value?.getModel();
-  if (leftEditor.value && target && lm === target.left && lm.getValue() !== left.value) {
-    leftEditor.value.executeEdits("ww-sync", [{ range: lm.getFullModelRange(), text: left.value }]);
+  const target = wsId ? getWorkspaceDocuments(wsId) : null;
+  const mountedLeft = leftEditor.value?.getDocument();
+  if (
+    leftEditor.value &&
+    target &&
+    mountedLeft === target.left &&
+    mountedLeft.getValue() !== left.value
+  ) {
+    leftEditor.value.executeEdits("ww-sync", [
+      { range: mountedLeft.getFullRange(), text: left.value },
+    ]);
   }
-  const rm = rightEditor.value?.getModel();
-  if (rightEditor.value && target && rm === target.right && rm.getValue() !== right.value) {
+  const mountedRight = rightEditor.value?.getDocument();
+  if (
+    rightEditor.value &&
+    target &&
+    mountedRight === target.right &&
+    mountedRight.getValue() !== right.value
+  ) {
     rightEditor.value.executeEdits("ww-sync", [
-      { range: rm.getFullModelRange(), text: right.value },
+      { range: mountedRight.getFullRange(), text: right.value },
     ]);
   }
 });
@@ -277,8 +296,8 @@ async function copyFocusedContent() {
 /** 从剪贴板读取文本，粘贴到聚焦编辑器（选区替换，无选区插入光标处） */
 async function pasteToFocused() {
   const ed = focusedEditor.value;
-  const model = ed?.getModel();
-  if (!ed || !model) {
+  const document = ed?.getDocument();
+  if (!ed || !document) {
     toast("没有可粘贴的编辑器");
     return;
   }
@@ -301,12 +320,12 @@ async function pasteToFocused() {
 /** 清空聚焦编辑器（可 Ctrl+Z 撤销） */
 function clearFocusedContent() {
   const ed = focusedEditor.value;
-  const model = ed?.getModel();
-  if (!ed || !model) {
+  const document = ed?.getDocument();
+  if (!ed || !document) {
     toast("没有可清空的编辑器");
     return;
   }
-  ed.executeEdits("ww-clear", [{ range: model.getFullModelRange(), text: "" }]);
+  ed.executeEdits("ww-clear", [{ range: document.getFullRange(), text: "" }]);
   ed.focus();
   toast("已清空聚焦编辑器（Ctrl+Z 可撤销）");
 }
@@ -333,7 +352,7 @@ function extractEditorDifferences() {
   toast("已提取两侧独有差异（两侧可分别 Ctrl+Z 撤销）");
 }
 
-/** 拖拽悬停（捕获阶段，先于 Monaco 内部处理）：允许规则/文本拖入 */
+/** 拖拽悬停（捕获阶段，先于 CodeMirror 内部处理）：允许规则/文本拖入 */
 function handleEditorDragOver(e: DragEvent) {
   const dt = e.dataTransfer;
   if (!dt) return;
@@ -354,7 +373,7 @@ function handleEditorDragOver(e: DragEvent) {
 }
 
 /** 光标处的零长度范围；没有光标时退化到文首，避免误把全文当成插入范围 */
-function getInsertRangeAtCursor(ed: monaco.editor.IStandaloneCodeEditor) {
+function getInsertRangeAtCursor(ed: EditorInstance) {
   const pos = ed.getPosition() ?? { lineNumber: 1, column: 1 };
   return {
     startLineNumber: pos.lineNumber,
@@ -365,11 +384,11 @@ function getInsertRangeAtCursor(ed: monaco.editor.IStandaloneCodeEditor) {
 }
 
 /** 规则拖入：按规则对编辑器全文执行替换（可撤销） */
-function applyRuleDrop(ed: monaco.editor.IStandaloneCodeEditor, ruleId: string) {
+function applyRuleDrop(ed: EditorInstance, ruleId: string) {
   const rule = useRulesStore().rules.find((x) => x.id === ruleId);
-  const model = ed.getModel();
-  if (!rule || !model) return;
-  const text = model.getValue();
+  const document = ed.getDocument();
+  if (!rule || !document) return;
+  const text = document.getValue();
   const result = applyReplacementsResult(
     text,
     rule.find,
@@ -381,20 +400,15 @@ function applyRuleDrop(ed: monaco.editor.IStandaloneCodeEditor, ruleId: string) 
     toast(result.error);
     return;
   }
-  ed.executeEdits("ww-rule-drop", [{ range: model.getFullModelRange(), text: result.text }]);
+  ed.executeEdits("ww-rule-drop", [{ range: document.getFullRange(), text: result.text }]);
   ed.focus();
   toast(`已按规则「${rule.name}」替换`);
 }
 
 /** 文本拖入：落点插入纯文本（优先坐标 API，退化到光标处，$0 原样保留） */
-function applyTextDrop(
-  ed: monaco.editor.IStandaloneCodeEditor,
-  text: string,
-  clientX: number,
-  clientY: number,
-) {
+function applyTextDrop(ed: EditorInstance, text: string, clientX: number, clientY: number) {
   if (!text) return;
-  // 优先用 Monaco 坐标 API 获取落点；异常（返回 null）时退化到当前光标 / 文首，保证拖拽可用
+  // 优先用编辑器坐标 API 获取落点；异常（返回 null）时退化到当前光标 / 文首，保证拖拽可用
   const target =
     typeof ed.getTargetAtClientPoint === "function"
       ? ed.getTargetAtClientPoint(clientX, clientY)
@@ -425,8 +439,8 @@ async function handleEditorDrop(e: DragEvent, side: Side) {
   e.stopPropagation();
   const ed = side === "left" ? leftEditor.value : rightEditor.value;
   if (!ed) return;
-  const dropModel = ed.getModel();
-  if (!dropModel) return;
+  const dropDocument = ed.getDocument();
+  if (!dropDocument) return;
 
   if (hasDragType(dt.types, "Files")) {
     const file = dt.files?.[0];
@@ -440,8 +454,8 @@ async function handleEditorDrop(e: DragEvent, side: Side) {
       toast(`文件「${file.name}」为空`);
       return;
     }
-    // 文件读取期间用户可能已切换工作区；不要把内容插到新的 Model。
-    if (ed.getModel() !== dropModel) {
+    // 文件读取期间用户可能已切换工作区；不要把内容插到新的文档。
+    if (ed.getDocument() !== dropDocument) {
       toast("工作区已切换，已取消插入文件");
       return;
     }
@@ -477,11 +491,11 @@ function handleCardDrop(e: Event) {
 /** 把聚焦编辑器内容（选区优先）导出到暂存区 / 模板 */
 function importFromFocused(target: "staging" | "text-template" | "sort-template") {
   const ed = focusedEditor.value;
-  const model = ed?.getModel();
+  const document = ed?.getDocument();
   const sel = ed?.getSelection();
   const text =
-    ed && model && sel && !sel.isEmpty()
-      ? model.getValueInRange(sel)
+    ed && document && sel && !sel.isEmpty()
+      ? document.getValueInRange(sel)
       : focused.value === "left"
         ? left.value
         : right.value;
@@ -544,11 +558,11 @@ function startSplitResize(e: PointerEvent) {
   splitResize.start(e);
 }
 
-/** 编辑器内容变化：写入 store（Model 变化事件，工作区切换/撤销重做同样触发） */
-function handleModelChange(side: Side, value: string, model: monaco.editor.ITextModel | null) {
-  // 换绑滞后窗口内编辑器可能仍挂着其他工作区的 Model：按 Model 归属写入它的工作区，
-  // 避免把旧内容串进当前激活的工作区；非缓存 Model（如测试替身）回落当前激活。
-  const wsId = (model ? findWorkspaceIdByModel(model) : null) ?? ws.value?.id;
+/** 编辑器内容变化：写入 store（文档变化事件，工作区切换/撤销重做同样触发） */
+function handleDocumentChange(side: Side, value: string, document: EditorDocument | null) {
+  // 换绑滞后窗口内编辑器可能仍挂着其他工作区文档：按文档归属写入它的工作区，
+  // 避免把旧内容串进当前激活的工作区；非缓存文档（如测试替身）回落当前激活。
+  const wsId = (document ? findWorkspaceIdByDocument(document) : null) ?? ws.value?.id;
   if (!wsId) return;
   if (side === "left") wsStore.setLeft(wsId, value);
   else wsStore.setRight(wsId, value);
@@ -577,13 +591,13 @@ function handleModelChange(side: Side, value: string, model: monaco.editor.IText
         @drop.capture="(e: DragEvent) => handleEditorDrop(e, 'left')"
         @ww-card-drop="handleCardDrop"
       >
-        <MonacoEditor
-          :model="leftModel"
+        <CodeMirrorEditor
+          :document="leftDocument"
           :theme="theme"
-          :options="editorOptions"
-          @mount="(ed: monaco.editor.IStandaloneCodeEditor) => mountEditor(ed, 'left')"
-          @model-change="
-            (v: string, m: monaco.editor.ITextModel | null) => handleModelChange('left', v, m)
+          :options="leftEditorOptions"
+          @mount="(ed: EditorInstance) => mountEditor(ed, 'left')"
+          @document-change="
+            (v: string, doc: EditorDocument | null) => handleDocumentChange('left', v, doc)
           "
         />
         <FloatingEditorToolbar v-if="focused === 'left'" />
@@ -719,13 +733,13 @@ function handleModelChange(side: Side, value: string, model: monaco.editor.IText
         @drop.capture="(e: DragEvent) => handleEditorDrop(e, 'right')"
         @ww-card-drop="handleCardDrop"
       >
-        <MonacoEditor
-          :model="rightModel"
+        <CodeMirrorEditor
+          :document="rightDocument"
           :theme="theme"
-          :options="editorOptions"
-          @mount="(ed: monaco.editor.IStandaloneCodeEditor) => mountEditor(ed, 'right')"
-          @model-change="
-            (v: string, m: monaco.editor.ITextModel | null) => handleModelChange('right', v, m)
+          :options="rightEditorOptions"
+          @mount="(ed: EditorInstance) => mountEditor(ed, 'right')"
+          @document-change="
+            (v: string, doc: EditorDocument | null) => handleDocumentChange('right', v, doc)
           "
         />
         <FloatingEditorToolbar v-if="focused === 'right'" />
@@ -743,9 +757,10 @@ function handleModelChange(side: Side, value: string, model: monaco.editor.IText
         <DiffEditor
           :original="left"
           :modified="right"
-          :language="detectLanguage(left)"
+          :original-language="leftLanguage"
+          :modified-language="rightLanguage"
           :theme="theme"
-          :options="{ ...editorOptions, readOnly: true, renderSideBySide: true }"
+          :options="baseEditorOptions"
         />
       </div>
     </AppDialog>

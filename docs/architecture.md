@@ -4,19 +4,19 @@
 
 ## 技术选型
 
-| 领域     | 选择                                   | 理由                                                                                          |
-| -------- | -------------------------------------- | --------------------------------------------------------------------------------------------- |
-| 前端框架 | Vue 3 + Vite 8                         | SPA 纯静态，Vercel 部署与 PWA 离线                                                            |
-| 语言     | TypeScript（strict）                   | 类型安全，适合长期维护与开源协作                                                              |
-| 样式     | Tailwind CSS v4（CSS-first）           | 原子类 + 主题变量（oklch），深色模式通过 `.dark` 类切换                                       |
-| UI 组件  | Naive UI（n-config-provider 主题联动） | 组件齐全、内置暗色主题；主色 themeOverrides 对齐品牌色；布局继续使用 Tailwind                 |
-| 图标     | @vicons/tabler（xicons）               | tabler 线性图标集，按需 tree-shaking，与 Naive 同作者                                         |
-| 编辑器   | Monaco Editor（锁 0.52.x）             | VS Code 内核：查找/替换（正则、计数、跳转）、minimap、内置 Diff 编辑器                        |
-| 状态管理 | Pinia + 自定义持久化插件               | IndexedDB 主存储 + localStorage 同步镜像（key 前缀 `ww:`，兼容旧 Zustand 格式）；写盘防抖合并 |
-| 测试     | Vitest + @vue/test-utils + Playwright  | jsdom 单测 + 真实 Chromium E2E；测试模式将 `monaco-editor` alias 为 mock                      |
-| 包管理   | pnpm 12（`packageManager` 固定）       | 确定性依赖树（pnpm-lock.yaml），安装快速、节省磁盘                                            |
-| 字体     | Inter（@fontsource 自托管）            | 中文字体走系统回退栈（MiSans / HarmonyOS Sans SC / Noto Sans SC），不打包                     |
-| 部署     | Vercel                                 | `vercel.json` 配置 framework/build/outputDirectory                                            |
+| 领域     | 选择                                       | 理由                                                                                          |
+| -------- | ------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| 前端框架 | Vue 3 + Vite 8                             | SPA 纯静态，Vercel 部署与 PWA 离线                                                            |
+| 语言     | TypeScript（strict）                       | 类型安全，适合长期维护与开源协作                                                              |
+| 样式     | Tailwind CSS v4（CSS-first）               | 原子类 + 主题变量（oklch），深色模式通过 `.dark` 类切换                                       |
+| UI 组件  | Naive UI（n-config-provider 主题联动）     | 组件齐全、内置暗色主题；主色 themeOverrides 对齐品牌色；布局继续使用 Tailwind                 |
+| 图标     | @vicons/tabler（xicons）                   | tabler 线性图标集，按需 tree-shaking，与 Naive 同作者                                         |
+| 编辑器   | CodeMirror 6（state/view/commands/语言包） | 模块化编辑器内核：查找高亮、语法解析、多光标与 MergeView Diff，体积显著小于原实现             |
+| 状态管理 | Pinia + 自定义持久化插件                   | IndexedDB 主存储 + localStorage 同步镜像（key 前缀 `ww:`，兼容旧 Zustand 格式）；写盘防抖合并 |
+| 测试     | Vitest + @vue/test-utils + Playwright      | jsdom 单测 + 真实 Chromium E2E；组件测试使用轻量编辑器 mock/stub，真实编辑行为走浏览器验证    |
+| 包管理   | pnpm 12（`packageManager` 固定）           | 确定性依赖树（pnpm-lock.yaml），安装快速、节省磁盘                                            |
+| 字体     | Inter（@fontsource 自托管）                | 中文字体走系统回退栈（MiSans / HarmonyOS Sans SC / Noto Sans SC），不打包                     |
+| 部署     | Vercel                                     | `vercel.json` 配置 framework/build/outputDirectory                                            |
 
 ## 构建与离线
 
@@ -31,9 +31,9 @@
   状态栏监听在线状态并显示离线提示。
 - **多标签页提示**：`lib/multiTab.ts` 通过 BroadcastChannel 发送 hello/heartbeat/leave，状态栏提示
   其他活动标签页数量；仅提醒，不做跨标签状态合并。
-- **Monaco 按需加载**：只引入 `editor.api` 与应用实际识别的语言 contribution，避免打包全量语言包；
-  编辑器与 JSON 语言服务 worker 以独立资源输出，由 Vite 处理哈希与缓存；主界面通过异步组件加载编辑器，
-  避免 Monaco 阻塞应用壳首屏。
+- **CodeMirror 按需加载**：只引入 `state` / `view` / `commands` / `search` / `merge` 与实际识别的语言包
+  （JSON、JavaScript/TypeScript、HTML、CSS、Markdown、Python、XML、SQL、YAML、Shell）；语法解析在页面内完成，
+  不再需要独立语言服务 worker。主界面仍通过异步组件加载编辑器，避免语法包阻塞应用壳首屏。
 - **图标**：`pnpm icons` 从 `src/assets/favicon.svg` 生成 `public/` 下的 PWA 图标
   （192/512、maskable）与 `favicon.ico`（scripts/icons.mjs，png-to-ico + sharp）。
 
@@ -45,37 +45,39 @@
 
 ## 目录职责
 
-| 目录                     | 职责                 | 说明                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ------------------------ | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/App.vue`            | 应用布局壳           | 左侧品牌栏 / 暂存区（编辑器左侧）/ 编辑器区 / 顶栏 / 状态栏 / 设置弹窗                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `src/views/editor/`      | 编辑器视图           | `EditorView.vue`（双栏 + 中间操作栏/提取差异 + 底部悬浮工具栏，窄屏纵向堆叠）、`FindReplacePanel.vue`（工具栏壳）、`FindReplaceBar.vue` / `ListToolsControls.vue`（查找替换与列表工具）、`editorToolbarGroups.ts`、`useFileActions.ts`（保存/另存为）、对比弹窗（`DiffEditor.vue`）                                                                                                                                                                                                                                                                     |
-| `src/views/settings/`    | 设置内容             | `SettingsView.vue` 壳与 `AppearanceSettings` / `AboutSettings` / `DataManagementSettings` / `StorageInfoSettings` 四张卡片，由 `SettingsDialog` 以弹窗形式承载                                                                                                                                                                                                                                                                                                                                                                                          |
-| `src/components/ui/`     | 无业务语义的基础组件 | Button、TooltipIconButton、Dialog、DropdownMenu/NDropdown、Badge（Naive UI 薄封装）；Input、Textarea 封装 Naive n-input；Toggle 基于 NButton；SectionCard 统一设置页卡片结构；`dropdown.ts` 统一补齐菜单 ARIA 与键盘焦点                                                                                                                                                                                                                                                                                                                                |
-| `src/components/shared/` | 业务共享组件         | TitleBar（工作区标签与右键菜单）、StagingPanel（暂存区壳）、`staging/`（条目与模板面板）、FloatingEditorToolbar、ToolbarVisibilityMenu、CommandPalette、FileMenu、RecentFilesDialog、PwaUpdatePrompt、SettingsDialog、ManagerDialogFrame（规则/模板管理公共框架）、RulesDialog、TemplatesDialog、TextTemplatesDialog、StatusBar、ToolsRail、ToastViewport、ConfirmDialog、MonacoEditor、DiffEditor                                                                                                                                                      |
-| `src/stores/`            | Pinia stores         | workspace / staging / rules / templates / textTemplates / settings（持久化），ui / status / toast（瞬时）；`persist.ts` 为持久化插件（防抖写盘 + `flushPersist`）                                                                                                                                                                                                                                                                                                                                                                                       |
-| `src/tools/`             | 全局工具注册表       | `registry.ts` + 悬浮工具栏入口；工具为纯函数，新增只需追加一条                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| `src/lib/`               | 纯函数与桥接         | `split.ts`、`sort.ts`、`replace.ts`、`extractDifferences.ts`、`backup.ts`、`importValidation.ts`、`defaultData.ts`、`transfer.ts`、`fileImport.ts`、`fileAccess.ts`、`fileWorkspace.ts`、`recentFiles.ts`、`persistenceDb.ts`、`storageInfo.ts`、`multiTab.ts`、`pwaUpdate.ts`、`pwaUpdateService.ts`、`pwaInstall.ts`、`workspaceModels.ts`、`workspaceMigration.ts`、`settingsMigration.ts`、`detect.ts`、`editorFontFamily.ts`、`theme.ts`、`naiveTheme.ts`、`monaco.ts`、`applyTool.ts`、`editorBridge.ts`、`storageKeys.ts`、`drag.ts`、`utils.ts` |
-| `e2e/`                   | 真实浏览器测试       | Playwright：Ctrl+K 命令面板、Ctrl+F 查找聚焦、文件拖入、剪贴板粘贴、右栏写回、刷新恢复、设置页窄屏边距与按钮间距                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `src/hooks/`             | 自定义 composables   | `useDebounce`、`useCardDrag`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `src/test/`              | 测试基础设施         | `mockMonaco.ts`（monaco-editor 替身）、`mockEditor.ts`、`stubs.ts`（MonacoEditor/DiffEditor 组件替身）、`resetStores.ts`、`setup.ts`                                                                                                                                                                                                                                                                                                                                                                                                                    |
-| `src/types/`             | 全局类型定义         | Workspace、ReplaceRule、SortTemplate、TextTemplate、BackupData、ThemeMode 等                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| `src/assets/`            | 静态资源             | `favicon.svg`（品牌 Logo 源文件，模块导入；构建时交给 Vite 处理哈希与缓存）                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `scripts/`               | 构建辅助脚本         | `icons.mjs`（PWA 图标与 favicon.ico 生成）、`find-chromium.mjs`（Playwright 浏览器发现）、`verify-pwa-update.mjs`（双版本更新验证）                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 目录                     | 职责                 | 说明                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| ------------------------ | -------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/App.vue`            | 应用布局壳           | 左侧品牌栏 / 暂存区（编辑器左侧）/ 编辑器区 / 顶栏 / 状态栏 / 设置弹窗                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `src/views/editor/`      | 编辑器视图           | `EditorView.vue`（双栏 + 中间操作栏/提取差异 + 底部悬浮工具栏，窄屏纵向堆叠）、`FindReplacePanel.vue`（工具栏壳）、`FindReplaceBar.vue` / `ListToolsControls.vue`（查找替换与列表工具）、`editorToolbarGroups.ts`、`useFileActions.ts`（保存/另存为）、对比弹窗（`DiffEditor.vue`）                                                                                                                                                                                                                                                                                                                 |
+| `src/views/settings/`    | 设置内容             | `SettingsView.vue` 壳与 `AppearanceSettings` / `AboutSettings` / `DataManagementSettings` / `StorageInfoSettings` 四张卡片，由 `SettingsDialog` 以弹窗形式承载                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `src/components/ui/`     | 无业务语义的基础组件 | Button、TooltipIconButton、Dialog、DropdownMenu/NDropdown、Badge（Naive UI 薄封装）；Input、Textarea 封装 Naive n-input；Toggle 基于 NButton；SectionCard 统一设置页卡片结构；`dropdown.ts` 统一补齐菜单 ARIA 与键盘焦点                                                                                                                                                                                                                                                                                                                                                                            |
+| `src/components/shared/` | 业务共享组件         | TitleBar（工作区标签与右键菜单）、StagingPanel（暂存区壳）、`staging/`（条目与模板面板）、FloatingEditorToolbar、ToolbarVisibilityMenu、CommandPalette、FileMenu、RecentFilesDialog、PwaUpdatePrompt、SettingsDialog、ManagerDialogFrame（规则/模板管理公共框架）、RulesDialog、TemplatesDialog、TextTemplatesDialog、StatusBar、ToolsRail、ToastViewport、ConfirmDialog、CodeMirrorEditor、DiffEditor                                                                                                                                                                                              |
+| `src/stores/`            | Pinia stores         | workspace / staging / rules / templates / textTemplates / settings（持久化），ui / status / toast（瞬时）；`persist.ts` 为持久化插件（防抖写盘 + `flushPersist`）                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `src/tools/`             | 全局工具注册表       | `registry.ts` + 悬浮工具栏入口；工具为纯函数，新增只需追加一条                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `src/lib/`               | 纯函数与桥接         | `split.ts`、`sort.ts`、`replace.ts`、`extractDifferences.ts`、`backup.ts`、`importValidation.ts`、`defaultData.ts`、`transfer.ts`、`fileImport.ts`、`fileAccess.ts`、`fileWorkspace.ts`、`recentFiles.ts`、`persistenceDb.ts`、`storageInfo.ts`、`multiTab.ts`、`pwaUpdate.ts`、`pwaUpdateService.ts`、`pwaInstall.ts`、`workspaceDocuments.ts`、`workspaceMigration.ts`、`settingsMigration.ts`、`detect.ts`、`editorFontFamily.ts`、`theme.ts`、`naiveTheme.ts`、`editor/`（通用接口、快捷键映射、CodeMirror 适配层）、`applyTool.ts`、`editorBridge.ts`、`storageKeys.ts`、`drag.ts`、`utils.ts` |
+| `e2e/`                   | 真实浏览器测试       | Playwright：CodeMirror 输入与快捷键、语法高亮、跨工作区撤销历史、查找高亮与替换、MergeView 对比、Ctrl+K 命令面板、Ctrl+F 查找聚焦、文件拖入、剪贴板粘贴、右栏写回、刷新恢复、设置页窄屏边距与按钮间距                                                                                                                                                                                                                                                                                                                                                                                               |
+| `src/hooks/`             | 自定义 composables   | `useDebounce`、`useCardDrag`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `src/test/`              | 测试基础设施         | `mockEditor.ts`（通用编辑器/文档 mock）、`stubs.ts`（CodeMirrorEditor/DiffEditor 组件替身）、`resetStores.ts`、`setup.ts`                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `src/types/`             | 全局类型定义         | Workspace、ReplaceRule、SortTemplate、TextTemplate、BackupData、ThemeMode 等                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `src/assets/`            | 静态资源             | `favicon.svg`（品牌 Logo 源文件，模块导入；构建时交给 Vite 处理哈希与缓存）                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `scripts/`               | 构建辅助脚本         | `icons.mjs`（PWA 图标与 favicon.ico 生成）、`find-chromium.mjs`（Playwright 浏览器发现）、`verify-pwa-update.mjs`（双版本更新验证）                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 ## 关键机制
 
 ### 工作区与撤销历史
 
-- 每个工作区持有独立的左右两个 Monaco Model（`lib/workspaceModels.ts` 模块级缓存）。
-- 切换工作区时编辑器实例复用，仅换绑 Model → 撤销/重做历史按工作区独立保留。
-- 备份整体替换工作区时递增 `replaceGeneration`，编辑器先卸载并销毁全部旧 Model，再按导入内容重建，
+- 每个工作区持有独立的左右两个 `EditorDocument`（`lib/workspaceDocuments.ts` 模块级缓存，内部保存 CodeMirror `EditorState`）。
+- 切换工作区时编辑器实例复用，仅通过 `setDocument` 换绑文档 → 撤销/重做历史、选区与光标位置按工作区独立保留。
+- 备份整体替换工作区时递增 `replaceGeneration`，编辑器先卸载并销毁全部旧文档，再按导入内容重建，
   防止相同工作区 ID 复用导入前的撤销历史。
-- Model 内容变化后防抖重新执行语言识别，空白工作区粘贴或拖入 JSON/代码后也会更新语法高亮。
-- store ↔ Model 双向同步：编辑内容经 Model 内容变化事件写回 store（自动持久化）；
-  store 内容变化（交换/互传/导入等）经 `watch` 以 `executeEdits("ww-sync")` 写回 Model（保留可撤销性）。
-  同步时校验编辑器当前 Model 与目标工作区 Model 的引用一致，避免换绑滞后窗口内串写；
-  内容变化事件携带 Model 引用，按 `findWorkspaceIdByModel(model)` 写入 Model 真正归属的工作区。
-- 无工作区时（App 自动新建）清空编辑器引用，避免对已释放实例调用 `setModel` 崩溃。
+- 文档内容变化后防抖 350ms 重新执行语言识别并局部重配置语言扩展，空白工作区粘贴或拖入 JSON/代码后也会更新语法高亮。
+- 文档保留初始内容的首个换行符（LF/CRLF/CR），混合换行符统一为该样式；store 写入与外部批量编辑
+  （工具、替换、拖入等）都会统一转换为该换行符，避免本地文件写回时被静默改写为 LF。
+- store ↔ 文档双向同步：编辑内容经文档内容变化事件写回 store（自动持久化）；
+  store 内容变化（交换/互传/导入等）经 `watch` 以 `executeEdits("ww-sync")` 写回文档（保留可撤销性）。
+  同步时校验编辑器当前文档与目标工作区文档的引用一致，避免换绑滞后窗口内串写；
+  内容变化事件携带 `EditorDocument` 引用，按 `findWorkspaceIdByDocument(document)` 写入文档真正归属的工作区。
+- 无工作区时（App 自动新建）清空编辑器引用，避免对已释放实例调用 `setDocument` 崩溃。
 
 ### 查找替换面板（FindReplacePanel）
 
@@ -90,7 +92,7 @@
   ghost/text 型按钮无边框。选择器视觉尺寸与 `menu-size` 均为 small，普通下拉、选择菜单和自定义工具栏菜单
   分别通过 `ww-menu-text` / `ww-select-menu` 复用同一字体；菜单圆角、阴影和控件行高沿用 Naive 默认令牌。
   等宽字体只用于正则、代码和计数等数据角色，10px / 11px 只用于非交互元数据。
-- Monaco 的编码字体会保留用户设置值，并在展示层追加项目中文回退；左右编辑器与对比弹窗共用同一解析后的字体栈，
+- CodeMirror 的编码字体会保留用户设置值，并在展示层追加项目中文回退；左右编辑器与对比弹窗共用同一解析后的字体栈，
   避免中文被终端样式的 `monospace` 先行截走。中文回退不写回设置或备份数据。
 - 分割与组合共用同一个分隔符下拉（`lib/split.ts` 的 `DELIMITER_LITERALS` 是字面量唯一来源）；
   自定义正则模式下，组合取它在文本中匹配到的字面量，匹配不到或只匹配到空串时如实报错。
@@ -98,6 +100,8 @@
   全部不匹配时提示且不清空内容，部分匹配时匹配项按模板顺序排列，未匹配项保留在末尾。
 - 全部作用于当前聚焦编辑器（高亮边框者）；替换、分割、组合与排序都原地生效；
   分割与组合共用「取输入（选区优先）→ 计算 → 原地写回」流程，空输入会提示且不清空编辑器。
+- 查找高亮通过 `EditorDecorationsCollection` 写入 CodeMirror 的装饰字段（`.ww-find-match` / `.ww-find-current`，颜色由 `--find-*` 变量控制），
+  替换当前与全部替换仍使用同一套 `findMatches` / `executeEdits` 流程，因此可用 Ctrl+Z 整批撤销。
 - 替换规则（`stores/rules.ts`）与排序模板（`stores/templates.ts`）可导入/导出。
 - 悬浮工具栏提供行排序、删除空行、去除空格和 Tab、大小写转换等文本工具；
   去除空格和 Tab 会删除选区或全文中的横向空白字符并保留换行。
@@ -127,6 +131,9 @@
 ### 无障碍与键盘
 
 - `App.vue` 提供页面 h1 与「跳到编辑器」链接；主编辑器、全局工具栏和暂存区均有可访问名称。
+- 左右编辑器通过 `EditorView.contentAttributes` 暴露「左侧编辑器」「右侧编辑器」名称，对比视图分别暴露「原文」「修改后」。
+- 编辑器支持 Tab/Shift+Tab 按 4 空格缩进与反缩进；按 Esc 后 2 秒内 Tab 可临时移出焦点并按正常顺序浏览页面。
+- 自定义快捷键优先按 `event.code` 的物理键位匹配（兼容非拉丁键盘布局），无 `code` 的合成事件回退 `event.key`。
 - 纯图标按钮保留 `aria-label` 与 tooltip；标准关闭 X 只保留 `aria-label`。图标按钮点击区域不小于 24×24px。
 - 表单输入通过 Naive `input-props` 将名称传到原生 input/textarea；查找错误使用 `role=alert`，
   toast 与自动保存状态使用 polite live region，动态状态不会打断当前朗读。
@@ -176,12 +183,15 @@
 
 - Vitest + @vue/test-utils（jsdom），测试文件与被测代码同目录（`*.test.ts`）；
   Playwright 用例位于 `e2e/`，使用独立 Vite server（4173）与 Chromium。
-- 测试模式通过 vite alias 将 `monaco-editor` 替换为 `src/test/mockMonaco.ts`（构建不受影响）；
-  需要编辑器实例时用 `src/test/mockEditor.ts` 的 `createMockEditor`；渲染含
-  `MonacoEditor.vue` / `DiffEditor.vue` 的组件时用 `src/test/stubs.ts` 的替身
+- 需要通用编辑器实例时用 `src/test/mockEditor.ts` 的 `createMockEditor`；渲染含
+  `CodeMirrorEditor.vue` / `DiffEditor.vue` 的组件时用 `src/test/stubs.ts` 的替身
   （`vi.mock` 写法参考 `src/App.test.ts`）。
+- `src/lib/editor/codemirror.test.ts` 覆盖文档范围、查找选项、换行符保留、语言防抖、撤销重做、主题/字体选项与装饰集合；
+  `keybindings.test.ts` 覆盖修饰键精确匹配。
 - 新增功能建议配套测试；改动后运行 `pnpm format:check`、`pnpm lint`、`pnpm test`、`pnpm build`；
   涉及编辑器/剪贴板/拖拽/刷新恢复时运行 `pnpm test:e2e`（首次先安装 Chromium）。
+- E2E 现在额外覆盖语言高亮、跨工作区撤销历史隔离、查找高亮与替换、MergeView 双侧语言与主题联动、
+  可访问名称、Esc 退出焦点、Tab/Shift+Tab、自定义快捷键、中文 IME 组合输入与触屏输入。
 - 修改 PWA 注册、更新提示或缓存策略后运行 `pnpm verify:pwa-update`；脚本会连续构建两次，
   自动寻找本机 Playwright Chromium，验证等待版本、右下角提示与“立即更新”后的接管状态。
 - CI（`.github/workflows/ci.yml`）仅在 push tag 时依次执行 `format:check`、`lint`、

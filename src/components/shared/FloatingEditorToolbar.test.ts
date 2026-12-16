@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import { NDropdown } from "naive-ui";
 import FloatingEditorToolbar from "@/components/shared/FloatingEditorToolbar.vue";
 import ToolbarVisibilityMenu from "@/components/shared/ToolbarVisibilityMenu.vue";
 import { resetStores } from "@/test/resetStores";
+import { setActiveEditor } from "@/lib/editorBridge";
+import { createMockEditor } from "@/test/mockEditor";
 import { useSettingsStore } from "@/stores/settings";
 import { useWorkspaceStore } from "@/stores/workspace";
 
@@ -108,6 +110,27 @@ describe("FloatingEditorToolbar 悬浮工具栏", () => {
     await wrapper.get('[aria-label="行排序 · 升序"]').trigger("click");
     // 无编辑器实例时 applyTool 回退到工作区 store
     expect(store.workspaces[0].left).toBe("a\nb\nc");
+    wrapper.unmount();
+  });
+
+  it("点击撤销和重做后恢复编辑器焦点", async () => {
+    const mock = createMockEditor("abc");
+    setActiveEditor(mock.editor);
+    const triggerSpy = vi.spyOn(mock.editor, "trigger");
+    const focusSpy = vi.spyOn(mock.editor, "focus");
+    const wrapper = mountToolbar();
+
+    await wrapper.get('[aria-label="撤销 (Ctrl+Z)"]').trigger("click");
+    expect(triggerSpy).toHaveBeenCalledWith("toolbar", "undo", null);
+    expect(focusSpy).toHaveBeenCalled();
+
+    triggerSpy.mockClear();
+    focusSpy.mockClear();
+    await wrapper.get('[aria-label="重做"]').trigger("click");
+    expect(triggerSpy).toHaveBeenCalledWith("toolbar", "redo", null);
+    expect(focusSpy).toHaveBeenCalled();
+
+    setActiveEditor(null);
     wrapper.unmount();
   });
 });

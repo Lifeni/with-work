@@ -80,7 +80,7 @@ function isGenericFamily(font: string): boolean {
   return GENERIC_FAMILIES.has(value.toLowerCase());
 }
 
-/** 构建 Monaco 字体栈：编码字体 → 中文回退 → 系统回退 → 通用回退。 */
+/** 构建编辑器字体栈：编码字体 → 中文回退 → 系统回退 → 通用回退。 */
 export function resolveEditorFontFamily(fontFamily: string): string {
   const parsed = splitFontFamilies(fontFamily);
   const specific = parsed.filter((font) => !isGenericFamily(font));

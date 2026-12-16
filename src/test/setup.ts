@@ -3,7 +3,7 @@ import "@testing-library/jest-dom/vitest";
 import { createPinia, setActivePinia } from "pinia";
 import { afterEach, vi } from "vitest";
 
-// lib/theme 依赖 monaco（浏览器专用），组件测试统一拦截，避免加载 monaco 与 worker 模块
+// 主题依赖浏览器 matchMedia，组件测试统一拦截
 vi.mock("@/lib/theme", () => ({
   applyTheme: () => {},
   initTheme: () => {},

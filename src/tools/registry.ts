@@ -42,7 +42,7 @@ export interface GlobalTool {
   run: (input: string, config?: ToolConfig) => ToolRunResult;
 }
 
-const lines = (input: string) => input.split(/\r?\n/);
+const lines = (input: string) => input.split(/\r\n?|\n/);
 const join = (arr: string[]) => arr.join("\n");
 const compare = (a: string, b: string) => a.localeCompare(b, "zh-Hans-CN");
 const ok = (text: string): ToolRunResult => ({ ok: true, text });

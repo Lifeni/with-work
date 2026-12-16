@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from "vue";
-import type * as monaco from "monaco-editor";
+import type { EditorInstance } from "@/lib/editor/types";
 import ToolbarVisibilityMenu from "@/components/shared/ToolbarVisibilityMenu.vue";
 import FindReplaceBar from "@/views/editor/FindReplaceBar.vue";
 import ListToolsControls from "@/views/editor/ListToolsControls.vue";
@@ -8,7 +8,7 @@ import { EDITOR_TOOLBAR_GROUPS } from "@/views/editor/editorToolbarGroups";
 import { useSettingsStore } from "@/stores/settings";
 
 interface Props {
-  focusedEditor: monaco.editor.IStandaloneCodeEditor | null;
+  focusedEditor: EditorInstance | null;
 }
 
 defineProps<Props>();

@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import {
   ArrowBigUpLine,
   ArrowsJoin,
@@ -21,6 +20,7 @@ import {
   restoreDropdownTriggerFocus,
 } from "@/components/ui/dropdown";
 import { joinText } from "@/lib/join";
+import type { EditorDocument, EditorInstance, EditorSelection } from "@/lib/editor/types";
 import { applySortTemplate, sortAlphabetical } from "@/lib/sort";
 import { splitLines, splitText, type SplitDelimiter } from "@/lib/split";
 import { useSettingsStore } from "@/stores/settings";
@@ -28,7 +28,7 @@ import { useTemplatesStore } from "@/stores/templates";
 import { useToastStore } from "@/stores/toast";
 
 interface Props {
-  focusedEditor: monaco.editor.IStandaloneCodeEditor | null;
+  focusedEditor: EditorInstance | null;
 }
 
 const props = defineProps<Props>();
@@ -122,27 +122,23 @@ function selectTemplate(value: string | number | null) {
 
 type InPlaceResult = { text: string; message: string } | { error: string };
 
-function applyToFocused(
-  sel: monaco.Selection | null,
-  model: monaco.editor.ITextModel,
-  text: string,
-) {
+function applyToFocused(sel: EditorSelection | null, document: EditorDocument, text: string) {
   const src = props.focusedEditor;
   if (!src) return;
-  const range = sel && !sel.isEmpty() ? sel : model.getFullModelRange();
+  const range = sel && !sel.isEmpty() ? sel : document.getFullRange();
   src.executeEdits("ww-in-place", [{ range, text }]);
   src.focus();
 }
 
 function runInPlace(build: (input: string) => InPlaceResult) {
   const src = props.focusedEditor;
-  const model = src?.getModel();
-  if (!src || !model) {
+  const document = src?.getDocument();
+  if (!src || !document) {
     toast("请先点击要处理的编辑器（高亮边框者）");
     return;
   }
   const sel = src.getSelection();
-  const input = sel && !sel.isEmpty() ? model.getValueInRange(sel) : model.getValue();
+  const input = sel && !sel.isEmpty() ? document.getValueInRange(sel) : document.getValue();
   if (!input.trim()) {
     toast("没有可处理的内容");
     return;
@@ -152,7 +148,7 @@ function runInPlace(build: (input: string) => InPlaceResult) {
     toast(result.error);
     return;
   }
-  applyToFocused(sel, model, result.text);
+  applyToFocused(sel, document, result.text);
   toast(result.message);
 }
 
@@ -198,13 +194,13 @@ function runJoin() {
 
 function runSort() {
   const src = props.focusedEditor;
-  const model = src?.getModel();
-  if (!src || !model) {
+  const document = src?.getDocument();
+  if (!src || !document) {
     toast("请先点击要排序的编辑器（高亮边框者）");
     return;
   }
   const sel = src.getSelection();
-  const input = sel && !sel.isEmpty() ? model.getValueInRange(sel) : model.getValue();
+  const input = sel && !sel.isEmpty() ? document.getValueInRange(sel) : document.getValue();
   const items = splitLines(input);
   if (items.length === 0) {
     toast("该编辑器没有可排序的内容");
@@ -224,7 +220,7 @@ function runSort() {
       toast(result.error);
       return;
     }
-    applyToFocused(sel, model, result.text);
+    applyToFocused(sel, document, result.text);
     toast(
       result.unmatched > 0
         ? `已按「${template.name}」排序 ${result.matched} 项，${result.unmatched} 项未匹配已保留在末尾`
@@ -247,7 +243,7 @@ function runSort() {
     next = ascText;
     order = "升序";
   }
-  applyToFocused(sel, model, next);
+  applyToFocused(sel, document, next);
   toast(`已按${order}排序 ${items.length} 项`);
 }
 </script>

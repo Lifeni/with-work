@@ -23,7 +23,7 @@ export function useFileActions() {
 
   function focusedText(): string {
     const editor = getActiveEditor();
-    return editor?.getModel()?.getValue() ?? "";
+    return editor?.getDocument()?.getValue() ?? "";
   }
 
   function activeWorkspaceName(): string {

@@ -1,10 +1,10 @@
-import type * as monaco from "monaco-editor";
+import type { EditorInstance } from "@/lib/editor/types";
 import type { ReplaceRule } from "@/types";
 
 // 当前编辑器实例的全局引用：全局工具菜单等"贡献功能"通过它读取选区/执行编辑
-let activeEditor: monaco.editor.IStandaloneCodeEditor | null = null;
+let activeEditor: EditorInstance | null = null;
 
-export function setActiveEditor(editor: monaco.editor.IStandaloneCodeEditor | null) {
+export function setActiveEditor(editor: EditorInstance | null) {
   activeEditor = editor;
 }
 

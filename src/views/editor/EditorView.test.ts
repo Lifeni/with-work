@@ -6,9 +6,9 @@ import { resetStores } from "@/test/resetStores";
 import { getActiveEditor } from "@/lib/editorBridge";
 import { useWorkspaceStore } from "@/stores/workspace";
 
-vi.mock("@/components/shared/MonacoEditor.vue", async () => {
-  const { monacoEditorStub } = await import("@/test/stubs");
-  return { default: monacoEditorStub };
+vi.mock("@/components/shared/CodeMirrorEditor.vue", async () => {
+  const { codeMirrorEditorStub } = await import("@/test/stubs");
+  return { default: codeMirrorEditorStub };
 });
 vi.mock("@/components/shared/DiffEditor.vue", async () => {
   const { diffEditorStub } = await import("@/test/stubs");
@@ -47,7 +47,7 @@ describe("EditorView 拖入", () => {
     const wrapper = mount(EditorView, { attachTo: document.body });
     await nextTick();
 
-    expect(getActiveEditor()?.getModel()?.getValue()).toBe("左侧内容");
+    expect(getActiveEditor()?.getDocument()?.getValue()).toBe("左侧内容");
     wrapper.unmount();
   });
 
@@ -58,7 +58,7 @@ describe("EditorView 拖入", () => {
 
     const wrapper = mount(EditorView, { attachTo: document.body });
     await nextTick();
-    const stub = wrapper.get(".monaco-editor-stub");
+    const stub = wrapper.get(".code-mirror-editor-stub");
     const zone = stub.element.parentElement!;
     const file = {
       name: "笔记.txt",
@@ -126,7 +126,7 @@ describe("EditorView 拖入", () => {
     await nextTick();
 
     // stub 渲染于左右两个容器内，取第一个（左编辑器）所在容器
-    const stub = wrapper.get(".monaco-editor-stub");
+    const stub = wrapper.get(".code-mirror-editor-stub");
     const zone = stub.element.parentElement!;
     fireDrop(zone, "拖入的文本");
     await nextTick();
@@ -155,7 +155,7 @@ describe("EditorView 拖入", () => {
     const wrapper = mount(EditorView, { attachTo: document.body });
     await nextTick();
 
-    const stub = wrapper.get(".monaco-editor-stub");
+    const stub = wrapper.get(".code-mirror-editor-stub");
     const zone = stub.element.parentElement!;
     // 规则数据
     const dt = {
@@ -179,7 +179,7 @@ describe("EditorView 拖入", () => {
 
     const wrapper = mount(EditorView, { attachTo: document.body });
     await nextTick();
-    const stub = wrapper.get(".monaco-editor-stub");
+    const stub = wrapper.get(".code-mirror-editor-stub");
     const zone = stub.element.parentElement!;
 
     // 模拟 Chrome 行为：types 是仅含 contains 的 DOMStringList-like 对象
@@ -263,8 +263,8 @@ describe("EditorView 设置联动", () => {
     const wrapper = mount(EditorView, { attachTo: document.body });
     await nextTick();
 
-    const stub = wrapper.findComponent({ name: "MonacoEditorStub" });
-    expect(stub.props("options")).toMatchObject({ fontSize: 14, wordWrap: "on" });
+    const stub = wrapper.findComponent({ name: "CodeMirrorEditorStub" });
+    expect(stub.props("options")).toMatchObject({ fontSize: 14, wordWrap: true });
 
     settings.setFontSize(18);
     settings.setWordWrap(false);
@@ -272,7 +272,7 @@ describe("EditorView 设置联动", () => {
 
     const opts = stub.props("options") as Record<string, unknown>;
     expect(opts.fontSize).toBe(18);
-    expect(opts.wordWrap).toBe("off");
+    expect(opts.wordWrap).toBe(false);
     wrapper.unmount();
   });
 
@@ -284,7 +284,7 @@ describe("EditorView 设置联动", () => {
     const wrapper = mount(EditorView, { attachTo: document.body });
     await nextTick();
 
-    const editors = wrapper.findAllComponents({ name: "MonacoEditorStub" });
+    const editors = wrapper.findAllComponents({ name: "CodeMirrorEditorStub" });
     expect(editors).toHaveLength(2);
     for (const editor of editors) {
       expect((editor.props("options") as Record<string, unknown>).fontFamily).toBe(
@@ -388,8 +388,8 @@ describe("EditorView 工作区切换防串写", () => {
     await nextTick();
     await nextTick();
 
-    // 切换到工作区 1：换绑滞后窗口内编辑器仍持有工作区 2 的 Model，
-    // 双向同步必须跳过（不得把 store 值写入旧 Model、也不得把旧 Model 内容写回 store）
+    // 切换到工作区 1：换绑滞后窗口内编辑器仍持有工作区 2 的文档，
+    // 双向同步必须跳过（不得把 store 值写入旧文档、也不得把旧文档内容写回 store）
     store.setActive(id1);
     await nextTick();
     await nextTick();

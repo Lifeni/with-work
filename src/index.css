@@ -20,7 +20,7 @@
       [role="radio"],
       [role="menuitem"],
       [role="separator"][tabindex]
-    ):not(.monaco-editor *):focus-visible {
+    ):not(.cm-editor *):focus-visible {
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
@@ -53,6 +53,20 @@
   --border: oklch(0.92 0.004 286.32);
   --input: oklch(0.92 0.004 286.32);
   --ring: oklch(0.541 0.281 293.009);
+  --syntax-keyword: oklch(0.48 0.22 300);
+  --syntax-string: oklch(0.48 0.13 150);
+  --syntax-literal: oklch(0.53 0.16 55);
+  --syntax-comment: oklch(0.52 0.02 286);
+  --syntax-function: oklch(0.48 0.16 250);
+  --syntax-type: oklch(0.48 0.11 190);
+  --syntax-property: oklch(0.48 0.11 235);
+  --syntax-tag: oklch(0.52 0.18 25);
+  --syntax-heading: oklch(0.44 0.2 300);
+  --syntax-link: oklch(0.48 0.2 285);
+  --syntax-punctuation: oklch(0.42 0.015 286);
+  --find-match: oklch(0.83 0.15 78 / 0.38);
+  --find-current: oklch(0.78 0.17 72 / 0.68);
+  --find-current-ring: oklch(0.7 0.16 70);
 }
 
 .dark {
@@ -76,6 +90,20 @@
   --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.702 0.183 293.541);
+  --syntax-keyword: oklch(0.78 0.14 300);
+  --syntax-string: oklch(0.78 0.12 150);
+  --syntax-literal: oklch(0.8 0.12 65);
+  --syntax-comment: oklch(0.65 0.015 286);
+  --syntax-function: oklch(0.78 0.12 245);
+  --syntax-type: oklch(0.79 0.1 195);
+  --syntax-property: oklch(0.8 0.09 230);
+  --syntax-tag: oklch(0.76 0.14 25);
+  --syntax-heading: oklch(0.84 0.14 295);
+  --syntax-link: oklch(0.78 0.15 290);
+  --syntax-punctuation: oklch(0.76 0.015 286);
+  --find-match: oklch(0.75 0.14 80 / 0.34);
+  --find-current: oklch(0.8 0.16 78 / 0.58);
+  --find-current-ring: oklch(0.82 0.15 82);
 }
 
 @theme inline {
@@ -277,16 +305,63 @@
   font-size: 12px !important;
 }
 
-/* Monaco 查找高亮 */
+/* CodeMirror 查找高亮 */
 .ww-find-match {
-  background: color-mix(in oklab, #f59e0b 30%, transparent);
+  background: var(--find-match);
   border-radius: 2px;
 }
 .ww-find-current {
-  background: color-mix(in oklab, #f59e0b 55%, transparent);
-  outline: 1px solid #f59e0b;
+  background: var(--find-current);
+  outline: 1px solid var(--find-current-ring);
   outline-offset: -1px;
   border-radius: 2px;
+}
+
+/* CodeMirror 语法高亮 */
+.ww-tok-keyword {
+  color: var(--syntax-keyword);
+}
+.ww-tok-string {
+  color: var(--syntax-string);
+}
+.ww-tok-literal {
+  color: var(--syntax-literal);
+}
+.ww-tok-comment {
+  color: var(--syntax-comment);
+}
+.ww-tok-function {
+  color: var(--syntax-function);
+}
+.ww-tok-type {
+  color: var(--syntax-type);
+}
+.ww-tok-property {
+  color: var(--syntax-property);
+}
+.ww-tok-tag {
+  color: var(--syntax-tag);
+}
+.ww-tok-heading {
+  color: var(--syntax-heading);
+  font-weight: 600;
+}
+.ww-tok-link {
+  color: var(--syntax-link);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.ww-tok-punctuation {
+  color: var(--syntax-punctuation);
+}
+
+/* CodeMirror 对比视图：由 MergeView 外层滚动，两侧编辑区共用同一滚动容器 */
+.cm-mergeView {
+  height: 100%;
+  overflow: auto;
+}
+.cm-mergeViewEditors {
+  min-height: 100%;
 }
 
 /* 弹层动画 */

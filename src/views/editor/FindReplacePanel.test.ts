@@ -173,7 +173,7 @@ describe("FindReplacePanel 编辑器订阅", () => {
     expect(focused.listenerCount()).toBe(0);
   });
 
-  it("同一编辑器换绑 Model（切换工作区）后订阅跟随到新 Model", async () => {
+  it("同一编辑器换绑文档（切换工作区）后订阅跟随到新文档", async () => {
     const first = createMockEditor("aaa");
     const wrapper = mount(FindReplacePanel, {
       props: { focusedEditor: first.editor },
@@ -181,7 +181,7 @@ describe("FindReplacePanel 编辑器订阅", () => {
     expect(first.listenerCount()).toBe(1);
 
     const next = createMockEditor("bbb");
-    first.swapModel(next.model);
+    first.swapDocument(next.document);
 
     expect(first.listenerCount()).toBe(0);
     expect(next.listenerCount()).toBe(1);
@@ -190,7 +190,7 @@ describe("FindReplacePanel 编辑器订阅", () => {
     expect(next.listenerCount()).toBe(0);
   });
 
-  it("换绑 Model 后按新 Model 重新搜索，不残留旧匹配", async () => {
+  it("换绑文档后按新文档重新搜索，不残留旧匹配", async () => {
     const first = createMockEditor("hello world");
     const wrapper = mount(FindReplacePanel, {
       props: { focusedEditor: first.editor },
@@ -198,8 +198,8 @@ describe("FindReplacePanel 编辑器订阅", () => {
     await typeFind(wrapper, "hello");
     expect(wrapper.text()).toContain("1/1");
 
-    // 切换工作区：同一编辑器实例换绑到没有匹配项的 Model
-    first.swapModel(createMockEditor("没有匹配词").model);
+    // 切换工作区：同一编辑器实例换绑到没有匹配项的文档
+    first.swapDocument(createMockEditor("没有匹配词").document);
     await wrapper.vm.$nextTick();
 
     expect(wrapper.text()).toContain("0");

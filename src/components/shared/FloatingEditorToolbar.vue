@@ -61,8 +61,14 @@ const contextMenuOptions = computed(() =>
   ]),
 );
 
-const undoFocused = () => getActiveEditor()?.trigger("toolbar", "undo", null);
-const redoFocused = () => getActiveEditor()?.trigger("toolbar", "redo", null);
+function runHistoryCommand(handlerId: "undo" | "redo") {
+  const editor = getActiveEditor();
+  if (!editor) return;
+  editor.trigger("toolbar", handlerId, null);
+  editor.focus();
+}
+const undoFocused = () => runHistoryCommand("undo");
+const redoFocused = () => runHistoryCommand("redo");
 
 function runTool(tool: GlobalTool) {
   if (tool.needsConfig) {

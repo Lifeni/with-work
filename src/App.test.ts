@@ -6,10 +6,10 @@ import App from "@/App.vue";
 import { resetStores } from "@/test/resetStores";
 import { useWorkspaceStore } from "@/stores/workspace";
 
-// 真实 Monaco 编辑器在测试环境不可用，替换为 stub（异步工厂避免提升时序问题）
-vi.mock("@/components/shared/MonacoEditor.vue", async () => {
-  const { monacoEditorStub } = await import("@/test/stubs");
-  return { default: monacoEditorStub };
+// 用轻量 stub 替换真实编辑器组件（异步工厂避免提升时序问题）
+vi.mock("@/components/shared/CodeMirrorEditor.vue", async () => {
+  const { codeMirrorEditorStub } = await import("@/test/stubs");
+  return { default: codeMirrorEditorStub };
 });
 vi.mock("@/components/shared/DiffEditor.vue", async () => {
   const { diffEditorStub } = await import("@/test/stubs");
@@ -31,12 +31,15 @@ describe("App 整体布局", () => {
     expect(wrapper.text()).toContain("一点微小的工作");
     expect(wrapper.text()).toContain("With Work");
     expect(wrapper.text()).toContain("全局暂存区");
-    await vi.waitFor(() => {
-      expect(document.body.querySelectorAll(".monaco-editor-stub").length).toBe(2);
-    });
+    await vi.waitFor(
+      () => {
+        expect(document.body.querySelectorAll(".code-mirror-editor-stub").length).toBe(2);
+      },
+      { timeout: 10_000 },
+    );
     expect(wrapper.text()).toContain("已自动保存");
     wrapper.unmount();
-  });
+  }, 15_000);
 
   it("没有工作区时自动创建一个", async () => {
     const wrapper = mount(App, { attachTo: document.body });

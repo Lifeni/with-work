@@ -40,6 +40,10 @@ describe("splitText", () => {
     expect(splitText("a\r\nb\nc", { delimiter: "newline" }).items).toEqual(["a", "b", "c"]);
   });
 
+  it("换行分割兼容 CR", () => {
+    expect(splitText("a\rb\rc", { delimiter: "newline" }).items).toEqual(["a", "b", "c"]);
+  });
+
   it.each([
     ["comma", "a,b,c"],
     ["cn-comma", "a，b，c"],
@@ -99,6 +103,10 @@ describe("splitLines", () => {
 
   it("兼容 CRLF", () => {
     expect(splitLines("a\r\nb")).toEqual(["a", "b"]);
+  });
+
+  it("兼容 CR", () => {
+    expect(splitLines("a\rb")).toEqual(["a", "b"]);
   });
 
   it("空文本返回空数组", () => {

@@ -1,61 +1,107 @@
 <script setup lang="ts">
-import { markRaw, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
-
-/** 对比弹窗内的只读双栏 Diff 编辑器（不影响下方两个常驻编辑器） */
+import { onBeforeUnmount, onMounted, ref, watch } from "vue";
+import { MergeView } from "@codemirror/merge";
+import { createDiffEditorExtensions, reconfigureDiffEditorView } from "@/lib/editor/codemirror";
+import type { EditorOptions } from "@/lib/editor/types";
 
 const props = withDefaults(
   defineProps<{
     original: string;
     modified: string;
-    language?: string;
+    originalLanguage?: string;
+    modifiedLanguage?: string;
+    originalLabel?: string;
+    modifiedLabel?: string;
     theme?: string;
-    options?: monaco.editor.IStandaloneDiffEditorConstructionOptions;
+    options?: EditorOptions;
   }>(),
-  { language: "plaintext", theme: "light", options: undefined },
+  {
+    originalLanguage: "plaintext",
+    modifiedLanguage: "plaintext",
+    originalLabel: "原文",
+    modifiedLabel: "修改后",
+    theme: "light",
+    options: undefined,
+  },
 );
 
 const host = ref<HTMLDivElement | null>(null);
-let diff: monaco.editor.IStandaloneDiffEditor | null = null;
-let originalModel: monaco.editor.ITextModel | null = null;
-let modifiedModel: monaco.editor.ITextModel | null = null;
+let merge: MergeView | null = null;
+
+function normalizeLineSeparators(text: string) {
+  return text.replace(/\r\n?/g, "\n");
+}
+
+function originalExtensions() {
+  return createDiffEditorExtensions(props.originalLanguage, props.theme, {
+    ...props.options,
+    ariaLabel: props.originalLabel,
+  });
+}
+
+function modifiedExtensions() {
+  return createDiffEditorExtensions(props.modifiedLanguage, props.theme, {
+    ...props.options,
+    ariaLabel: props.modifiedLabel,
+  });
+}
 
 onMounted(() => {
   if (!host.value) return;
-  originalModel = monaco.editor.createModel(props.original, props.language);
-  modifiedModel = monaco.editor.createModel(props.modified, props.language);
-  diff = markRaw(
-    monaco.editor.createDiffEditor(host.value, {
-      theme: props.theme,
-      ...props.options,
-    }),
-  );
-  diff.setModel({ original: originalModel, modified: modifiedModel });
+  merge = new MergeView({
+    a: { doc: normalizeLineSeparators(props.original), extensions: originalExtensions() },
+    b: { doc: normalizeLineSeparators(props.modified), extensions: modifiedExtensions() },
+    parent: host.value,
+    orientation: "a-b",
+    highlightChanges: true,
+    gutter: true,
+  });
 });
+
+function setDoc(side: "a" | "b", text: string) {
+  const view = merge?.[side];
+  const normalized = normalizeLineSeparators(text);
+  if (!view || view.state.doc.toString() === normalized) return;
+  view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: normalized } });
+}
 
 watch(
   () => props.original,
-  (v) => originalModel?.setValue(v),
+  (value) => setDoc("a", value),
 );
 watch(
   () => props.modified,
-  (v) => modifiedModel?.setValue(v),
+  (value) => setDoc("b", value),
 );
 watch(
-  () => props.theme,
-  (theme) => monaco.editor.setTheme(theme ?? "light"),
+  () => [
+    props.originalLanguage,
+    props.modifiedLanguage,
+    props.originalLabel,
+    props.modifiedLabel,
+    props.theme,
+    props.options,
+  ],
+  () => {
+    if (!merge) return;
+    reconfigureDiffEditorView(merge.a, props.originalLanguage, props.theme, {
+      ...props.options,
+      ariaLabel: props.originalLabel,
+    });
+    reconfigureDiffEditorView(merge.b, props.modifiedLanguage, props.theme, {
+      ...props.options,
+      ariaLabel: props.modifiedLabel,
+    });
+  },
+  { deep: true },
 );
 
 onBeforeUnmount(() => {
-  diff?.dispose();
-  originalModel?.dispose();
-  modifiedModel?.dispose();
-  diff = null;
-  originalModel = null;
-  modifiedModel = null;
+  merge?.destroy();
+  merge = null;
 });
 </script>
 
 <template>
-  <div ref="host" class="h-full w-full overflow-hidden"></div>
+  <div ref="host" class="h-full w-full overflow-hidden" />
 </template>

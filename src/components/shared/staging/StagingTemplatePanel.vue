@@ -91,12 +91,12 @@ function applyTemplate(template: SortTemplate) {
     return;
   }
   const editor = getActiveEditor();
-  const model = editor?.getModel();
+  const document = editor?.getDocument();
   const selection = editor?.getSelection();
-  if (editor && model && selection && !selection.isEmpty()) {
+  if (editor && document && selection && !selection.isEmpty()) {
     editor.executeEdits("ww-template", [{ range: selection, text: result.text }]);
-  } else if (editor && model) {
-    editor.executeEdits("ww-template", [{ range: model.getFullModelRange(), text: result.text }]);
+  } else if (editor && document) {
+    editor.executeEdits("ww-template", [{ range: document.getFullRange(), text: result.text }]);
   } else {
     const workspaceStore = useWorkspaceStore();
     if (workspaceStore.activeId) workspaceStore.setLeft(workspaceStore.activeId, result.text);
@@ -110,11 +110,11 @@ function applyTemplate(template: SortTemplate) {
 
 function applyRuleToEditor(rule: ReplaceRule) {
   const editor = getActiveEditor();
-  const model = editor?.getModel();
-  if (editor && model) {
+  const document = editor?.getDocument();
+  if (editor && document) {
     const selection = editor.getSelection();
-    const range = selection && !selection.isEmpty() ? selection : model.getFullModelRange();
-    const source = model.getValueInRange(range);
+    const range = selection && !selection.isEmpty() ? selection : document.getFullRange();
+    const source = document.getValueInRange(range);
     const result = applyReplacementsResult(
       source,
       rule.find,
@@ -155,9 +155,9 @@ function applyRuleToEditor(rule: ReplaceRule) {
 
 function insertTextTemplate(template: TextTemplate) {
   const editor = getActiveEditor();
-  const model = editor?.getModel();
+  const document = editor?.getDocument();
   const selection = editor?.getSelection();
-  if (editor && model) {
+  if (editor && document) {
     const cursor = editor.getPosition() ?? { lineNumber: 1, column: 1 };
     const range = selection ?? {
       startLineNumber: cursor.lineNumber,

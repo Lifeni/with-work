@@ -10,11 +10,11 @@ export interface ApplyToolResult {
 /** 获取工具的处理输入：有选区取选区文本，否则取聚焦编辑器全文（回退工作区左栏） */
 export function getToolInput(): string {
   const editor = getActiveEditor();
-  const model = editor?.getModel();
+  const document = editor?.getDocument();
   const selection = editor?.getSelection();
-  if (editor && model) {
-    if (selection && !selection.isEmpty()) return model.getValueInRange(selection);
-    return model.getValue();
+  if (editor && document) {
+    if (selection && !selection.isEmpty()) return document.getValueInRange(selection);
+    return document.getValue();
   }
   const wsStore = useWorkspaceStore();
   const ws = wsStore.workspaces.find((w) => w.id === wsStore.activeId);
@@ -31,15 +31,15 @@ export function applyTool(
   if (!activeId) return null;
 
   const editor = getActiveEditor();
-  const model = editor?.getModel();
+  const document = editor?.getDocument();
   const selection = editor?.getSelection();
-  const hasSelection = !!editor && !!model && !!selection && !selection.isEmpty();
+  const hasSelection = !!editor && !!document && !!selection && !selection.isEmpty();
   const input = hasSelection
-    ? (model as NonNullable<typeof model>).getValueInRange(
+    ? (document as NonNullable<typeof document>).getValueInRange(
         selection as NonNullable<typeof selection>,
       )
-    : editor && model
-      ? model.getValue()
+    : editor && document
+      ? document.getValue()
       : (wsStore.workspaces.find((w) => w.id === activeId)?.left ?? "");
 
   const result = run(input);
@@ -49,10 +49,10 @@ export function applyTool(
     return { ok: true, message: `「${tool.name}」：内容没有变化` };
   }
 
-  if (editor && model) {
-    const range = hasSelection && selection ? selection : model.getFullModelRange();
+  if (editor && document) {
+    const range = hasSelection && selection ? selection : document.getFullRange();
     editor.executeEdits("ww-tool", [{ range, text: output }]);
-    // 恢复焦点：点击悬浮工具栏按钮会使 Monaco 失焦，失焦状态下 Ctrl+Z 不响应
+    // 恢复焦点：点击悬浮工具栏按钮会使编辑器失焦，确保随后可直接 Ctrl+Z 撤销
     editor.focus();
   } else {
     wsStore.setLeft(activeId, output);

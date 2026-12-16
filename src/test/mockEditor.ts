@@ -1,19 +1,14 @@
-import type * as monaco from "monaco-editor";
+import type { EditorDocument, EditorInstance, EditorMatch, EditorRange } from "@/lib/editor/types";
 
-/** 供组件测试使用的 Monaco 编辑器 / 模型轻量 mock（真实编辑器行为交给 E2E） */
+/** 供组件测试使用的编辑器 / 文档轻量 mock（真实编辑器行为交给 E2E） */
 
-export interface MockRange {
-  startLineNumber: number;
-  startColumn: number;
-  endLineNumber: number;
-  endColumn: number;
-}
+export type MockRange = EditorRange;
 
-export interface MockModel {
+export interface MockDocument extends EditorDocument {
   getValue: () => string;
   setValue: (v: string) => void;
   getValueInRange: (r: MockRange) => string;
-  getFullModelRange: () => MockRange;
+  getFullRange: () => MockRange;
   findMatches: (
     query: string,
     searchOnlyEditableRange: boolean,
@@ -22,22 +17,22 @@ export interface MockModel {
     wordSeparators: unknown,
     captureMatches: boolean,
     limitResultCount?: number,
-  ) => Array<{ range: MockRange; matches?: string[] }>;
+  ) => EditorMatch[];
   onDidChangeContent: (fn: () => void) => { dispose: () => void };
   getLineCount: () => number;
 }
 
 export interface MockEditor {
-  editor: monaco.editor.IStandaloneCodeEditor;
-  model: MockModel;
-  /** 模拟 Monaco 在同一编辑器实例上换绑 Model（切换工作区），会触发 onDidChangeModel */
-  swapModel: (next: MockModel) => void;
-  /** 当前挂载的 Model */
-  currentModel: () => MockModel;
+  editor: EditorInstance;
+  document: MockDocument;
+  /** 模拟在同一编辑器实例上换绑文档（切换工作区），会触发 onDidChangeDocument */
+  swapDocument: (next: MockDocument) => void;
+  /** 当前挂载的文档 */
+  currentDocument: () => MockDocument;
   /** executeEdits 调用记录，便于断言 */
   editsLog: Array<{ source: string; edits: Array<{ range: MockRange; text: string }> }>;
   /** 当前活跃的内容变化订阅数量，用于断言订阅是否被正确释放 */
-  /** 订阅记录归属本 mock 创建的那个 Model（一个 mock 对应一个 Model） */
+  /** 订阅记录归属本 mock 创建的那个文档（一个 mock 对应一个文档） */
   listenerCount: () => number;
   getValue: () => string;
   setValue: (v: string) => void;
@@ -55,6 +50,7 @@ function escapeRegExp(s: string) {
 export function createMockEditor(initialValue = "", options: MockEditorOptions = {}): MockEditor {
   let value = initialValue;
   let editorDisposed = false;
+  let documentDisposed = false;
   const selection: MockRange | null =
     options.selection ??
     ({ startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 } satisfies MockRange);
@@ -100,19 +96,24 @@ export function createMockEditor(initialValue = "", options: MockEditorOptions =
 
   const editsLog: MockEditor["editsLog"] = [];
 
-  const model: MockModel = {
+  const document: MockDocument = {
     getValue: () => value,
     setValue: (v) => {
       value = v;
       notify();
     },
     getValueInRange: (r) => rangeToText(r),
-    getFullModelRange: () => ({
+    getFullRange: () => ({
       startLineNumber: 1,
       startColumn: 1,
       endLineNumber: value.split("\n").length,
       endColumn: (value.split("\n").at(-1)?.length ?? 0) + 1,
     }),
+    getLanguageId: () => "plaintext",
+    isDisposed: () => documentDisposed,
+    dispose: () => {
+      documentDisposed = true;
+    },
     findMatches: (query, _sr, isRegex, matchCase, _ws, captureMatches, limitResultCount) => {
       if (!query) return [];
       const flags = "g" + (matchCase ? "" : "i");
@@ -122,7 +123,7 @@ export function createMockEditor(initialValue = "", options: MockEditorOptions =
       } catch {
         return [];
       }
-      const results: Array<{ range: MockRange; matches?: string[] }> = [];
+      const results: EditorMatch[] = [];
       let m: RegExpExecArray | null;
       while ((m = re.exec(value)) !== null) {
         const pos = offsetToPos(m.index);
@@ -163,31 +164,31 @@ export function createMockEditor(initialValue = "", options: MockEditorOptions =
         }
       : null;
 
-  // 同一编辑器实例上换绑 Model（切换工作区）时，Monaco 会触发 onDidChangeModel
-  let currentModel: MockModel = model;
-  const modelChangeListeners: Array<() => void> = [];
+  // 同一编辑器实例上换绑文档（切换工作区）时会触发 onDidChangeDocument
+  let currentDocument: MockDocument = document;
+  const documentChangeListeners: Array<() => void> = [];
 
-  // editorImpl 保留真实签名（便于内部调用），editor 对外伪装成 Monaco 的类型
+  // editorImpl 保留真实签名（便于内部调用），editor 对外暴露通用编辑器接口
   const editorImpl = {
-    getModel: () => currentModel,
+    getDocument: () => currentDocument,
     getSelection,
     /**
-     * 模拟 Monaco：实例 dispose 后调用 setModel 会访问已释放对象并抛异常
-     * （编辑器生命周期 bug 的崩溃路径）。注意本 mock 不支持 setModel(null)，
+     * 模拟编辑器实例释放后调用 setDocument 会访问已释放对象并抛异常
+     * （编辑器生命周期 bug 的崩溃路径）。注意本 mock 不支持 setDocument(null)，
      * 需要「编辑器被置空」的场景请显式扩展这里，不要依赖静默忽略。
      */
-    setModel: (next: unknown) => {
-      if (editorDisposed) throw new Error("编辑器实例已释放（模拟 Monaco 崩溃）");
-      if (!next || next === currentModel) return;
-      currentModel = next as MockModel;
-      modelChangeListeners.forEach((fn) => fn());
+    setDocument: (next: EditorDocument | null) => {
+      if (editorDisposed) throw new Error("编辑器实例已释放（模拟生命周期崩溃）");
+      if (!next || next === currentDocument) return;
+      currentDocument = next as MockDocument;
+      documentChangeListeners.forEach((fn) => fn());
     },
-    onDidChangeModel: (fn: () => void) => {
-      modelChangeListeners.push(fn);
+    onDidChangeDocument: (fn: () => void) => {
+      documentChangeListeners.push(fn);
       return {
         dispose: () => {
-          const i = modelChangeListeners.indexOf(fn);
-          if (i >= 0) modelChangeListeners.splice(i, 1);
+          const i = documentChangeListeners.indexOf(fn);
+          if (i >= 0) documentChangeListeners.splice(i, 1);
         },
       };
     },
@@ -212,26 +213,26 @@ export function createMockEditor(initialValue = "", options: MockEditorOptions =
     setPosition: () => {},
     getPosition: () => ({ lineNumber: 1, column: 1 }),
     focus: () => {},
-    trigger: () => {},
-    // 测试辅助：模拟 @monaco-editor/react 卸载时 dispose 实例
+    trigger: () => false,
+    // 测试辅助：模拟组件卸载时 dispose 实例
     _markDisposed: () => {
       editorDisposed = true;
     },
   };
-  const editor = editorImpl as unknown as monaco.editor.IStandaloneCodeEditor;
+  const editor = editorImpl as unknown as EditorInstance;
 
   return {
     editor,
-    model,
-    swapModel: (next: MockModel) => {
-      if (!next) throw new Error("swapModel 需要 Model 引用（对齐 Monaco setModel 语义）");
-      editorImpl.setModel(next);
+    document,
+    swapDocument: (next: MockDocument) => {
+      if (!next) throw new Error("swapDocument 需要文档引用");
+      editorImpl.setDocument(next);
     },
-    currentModel: () => currentModel,
+    currentDocument: () => currentDocument,
     editsLog,
     listenerCount: () => contentListeners.length,
-    // 读写统一走当前挂载的 Model：换绑后与真实 Monaco 行为一致
-    getValue: () => currentModel.getValue(),
-    setValue: (v) => currentModel.setValue(v),
+    // 读写统一走当前挂载的文档：换绑后与真实编辑器行为一致
+    getValue: () => currentDocument.getValue(),
+    setValue: (v) => currentDocument.setValue(v),
   };
 }

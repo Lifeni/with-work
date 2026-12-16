@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
-import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import {
   ArrowDown,
   ArrowRight,
@@ -19,6 +18,14 @@ import Toggle from "@/components/ui/toggle.vue";
 import { setRuleApplyListener } from "@/lib/editorBridge";
 import { applyReplacementsResult, computeReplacement } from "@/lib/replace";
 import { useDebounce } from "@/hooks/useDebounce";
+import type {
+  EditorDecoration,
+  EditorDecorationsCollection,
+  EditorDisposable,
+  EditorInstance,
+  EditorMatch,
+  EditorRange,
+} from "@/lib/editor/types";
 import { useRulesStore } from "@/stores/rules";
 import { useSettingsStore } from "@/stores/settings";
 import { useToastStore } from "@/stores/toast";
@@ -27,13 +34,13 @@ import type { ReplaceRule } from "@/types";
 interface MatchInfo {
   line: number;
   col: number;
-  range: monaco.IRange;
+  range: EditorRange;
   text: string;
   groups: string[];
 }
 
 interface Props {
-  focusedEditor: monaco.editor.IStandaloneCodeEditor | null;
+  focusedEditor: EditorInstance | null;
 }
 
 const props = defineProps<Props>();
@@ -55,7 +62,7 @@ const ruleDraft = ref<{
   matchCase: boolean;
 } | null>(null);
 const findInputRef = ref<InstanceType<typeof Input> | null>(null);
-const decorationsRef = ref<monaco.editor.IEditorDecorationsCollection | null>(null);
+const decorationsRef = ref<EditorDecorationsCollection | null>(null);
 const currentRef = ref(0);
 const rulesStore = useRulesStore();
 const settingsStore = useSettingsStore();
@@ -95,42 +102,42 @@ function editorToolbarVisible(id: string) {
   return !settingsStore.hiddenEditorToolbarItems.includes(id);
 }
 
-const modelVersion = ref(0);
-let contentSub: monaco.IDisposable | null = null;
-let modelChangeSub: monaco.IDisposable | null = null;
+const documentVersion = ref(0);
+let contentSub: EditorDisposable | null = null;
+let documentChangeSub: EditorDisposable | null = null;
 
-function attachContentSub(ed: monaco.editor.IStandaloneCodeEditor) {
+function attachContentSub(ed: EditorInstance) {
   contentSub?.dispose();
   contentSub = null;
-  const model = ed.getModel();
-  if (!model) return;
-  contentSub = model.onDidChangeContent(() => {
-    modelVersion.value++;
+  const document = ed.getDocument();
+  if (!document) return;
+  contentSub = document.onDidChangeContent(() => {
+    documentVersion.value++;
   });
 }
 
-function subscribeFocusedModel(ed: monaco.editor.IStandaloneCodeEditor | null) {
+function subscribeFocusedDocument(ed: EditorInstance | null) {
   contentSub?.dispose();
   contentSub = null;
-  modelChangeSub?.dispose();
-  modelChangeSub = null;
+  documentChangeSub?.dispose();
+  documentChangeSub = null;
   decorationsRef.value?.clear();
   decorationsRef.value = null;
   if (!ed) return;
   attachContentSub(ed);
-  modelChangeSub =
-    ed.onDidChangeModel?.(() => {
+  documentChangeSub =
+    ed.onDidChangeDocument?.(() => {
       attachContentSub(ed);
       decorationsRef.value?.clear();
       decorationsRef.value = null;
       matches.value = [];
       matchesTruncated.value = false;
       current.value = 0;
-      modelVersion.value++;
+      documentVersion.value++;
     }) ?? null;
 }
 
-watch(() => props.focusedEditor, subscribeFocusedModel, { immediate: true });
+watch(() => props.focusedEditor, subscribeFocusedDocument, { immediate: true });
 const debouncedFind = useDebounce(find, 200);
 watch(current, (v) => {
   currentRef.value = v;
@@ -141,14 +148,14 @@ function applyDecorations(infos: MatchInfo[], idx: number, highlight: boolean) {
   if (!ed) return;
   const coll = decorationsRef.value ?? ed.createDecorationsCollection();
   decorationsRef.value = coll;
-  const decs: monaco.editor.IModelDeltaDecoration[] = [];
+  const decs: EditorDecoration[] = [];
   infos.forEach((m, i) => {
     if (!highlight && i !== idx) return;
     decs.push({
       range: m.range,
       options: {
         className: i === idx ? "ww-find-current" : "ww-find-match",
-        stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges,
+        stickiness: 1,
       },
     });
   });
@@ -156,11 +163,11 @@ function applyDecorations(infos: MatchInfo[], idx: number, highlight: boolean) {
 }
 
 watch(
-  [debouncedFind, isRegex, matchCase, highlightAll, () => props.focusedEditor, modelVersion],
+  [debouncedFind, isRegex, matchCase, highlightAll, () => props.focusedEditor, documentVersion],
   () => {
     const ed = editor.value;
-    const model = ed?.getModel();
-    if (!ed || !model || !debouncedFind.value) {
+    const document = ed?.getDocument();
+    if (!ed || !document || !debouncedFind.value) {
       decorationsRef.value?.clear();
       decorationsRef.value = null;
       matches.value = [];
@@ -182,9 +189,9 @@ watch(
         return;
       }
     }
-    let ms: monaco.editor.FindMatch[];
+    let ms: EditorMatch[];
     try {
-      ms = model.findMatches(
+      ms = document.findMatches(
         debouncedFind.value,
         true,
         isRegex.value,
@@ -244,12 +251,13 @@ function replaceOne() {
 function replaceAll() {
   const ed = editor.value;
   if (!ed) return;
-  const model = ed.getModel();
-  if (!model || !debouncedFind.value) {
+  const document = ed.getDocument();
+  if (!document || !debouncedFind.value) {
     toast("没有匹配项可替换");
     return;
   }
-  const source = model.getValue();
+  // 编辑器内部按 LF 归一化搜索；全量替换使用同一份文本，写入时再由文档还原原换行符。
+  const source = document.getValue().replace(/\r\n?/g, "\n");
   const result = applyReplacementsResult(
     source,
     debouncedFind.value,
@@ -265,7 +273,7 @@ function replaceAll() {
     toast("没有匹配项可替换");
     return;
   }
-  ed.executeEdits("ww-replace-all", [{ range: model.getFullModelRange(), text: result.text }]);
+  ed.executeEdits("ww-replace-all", [{ range: document.getFullRange(), text: result.text }]);
   ed.focus();
   toast(matchesTruncated.value ? "已替换全部匹配项" : `已替换 ${matches.value.length} 处`);
 }
@@ -291,8 +299,8 @@ onMounted(() => setRuleApplyListener(ruleListener));
 onUnmounted(() => {
   contentSub?.dispose();
   contentSub = null;
-  modelChangeSub?.dispose();
-  modelChangeSub = null;
+  documentChangeSub?.dispose();
+  documentChangeSub = null;
   decorationsRef.value?.clear();
   decorationsRef.value = null;
   setRuleApplyListener(null);

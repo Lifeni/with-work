@@ -8,7 +8,7 @@ const nextId = () => `ws-${Date.now().toString(36)}-${(seq++).toString(36)}`;
 export const useWorkspaceStore = defineStore("workspace", () => {
   const workspaces = ref<Workspace[]>([]);
   const activeId = ref<string | null>(null);
-  /** 整体替换（备份导入）代次；编辑器据此销毁旧 Model 与撤销历史 */
+  /** 整体替换（备份导入）代次；编辑器据此销毁旧文档与撤销历史 */
   const replaceGeneration = ref(0);
 
   function nextDefaultName(): string {

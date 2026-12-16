@@ -2,9 +2,10 @@
 
 ## 技术边界
 
-项目保留 Vue 3 + Vite + TypeScript + Tailwind CSS + Naive UI + Monaco Editor。
+项目保留 Vue 3 + Vite + TypeScript + Tailwind CSS + Naive UI + CodeMirror 6。
 Naive UI 提供成熟的键盘交互、浮层定位和复杂控件；Tailwind 负责布局与业务界面；
-Monaco 只负责编辑器能力。不要为了统一视觉而整体替换 UI 框架。
+CodeMirror 只负责编辑、语法解析与对比视图，查找替换等业务交互由项目适配层封装。
+不要为了统一视觉而整体替换 UI 框架。
 
 ## 样式来源
 
@@ -16,6 +17,16 @@ Monaco 只负责编辑器能力。不要为了统一视觉而整体替换 UI 框
 
 不要在业务组件中新增硬编码颜色；需要新语义色时先补 CSS 变量，再通过
 `bg-*` / `text-*` / `border-*` 使用。
+
+## 编辑器主题
+
+- CodeMirror 的背景、行号、选区、当前行和光标统一使用现有 `--background` / `--foreground` /
+  `--muted-foreground` / `--border` / `--accent` / `--primary` 变量。
+- 语法高亮通过 `src/index.css` 的 `--syntax-*` 变量与 `.ww-tok-*` 类实现，分别为 `:root` 和 `.dark`
+  提供值；新增 token 先补语义变量，不在组件里硬编码颜色。
+- 查找高亮使用 `.ww-find-match` / `.ww-find-current`，颜色由 `--find-match` / `--find-current` /
+  `--find-current-ring` 在明暗主题中分别定义；对比弹窗的 MergeView 共用同一代码字体、边框、
+  主题背景和滚动条样式。
 
 设置页等重复出现的“卡片 + 标题 + 右侧动作”结构使用
 `components/ui/section-card.vue`，不要在业务组件里重复拼接同类卡片。
@@ -57,5 +68,5 @@ Monaco 只负责编辑器能力。不要为了统一视觉而整体替换 UI 框
 ## 验证
 
 - 组件单测覆盖交互、键盘语义和主题配置。
-- Playwright 覆盖设置页窄屏边距、按钮间距、明暗主题和横向溢出。
+- Playwright 覆盖设置页窄屏边距、按钮间距、明暗主题、编辑器语法色与对比视图主题联动、横向溢出。
 - 涉及颜色或间距的改动，同时检查 `prefers-color-scheme` 跟随状态。

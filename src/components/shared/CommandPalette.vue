@@ -196,7 +196,10 @@ function close() {
 }
 
 function execute(item: PaletteItem) {
+  const previous = previousFocus;
+  previousFocus = null;
   close();
+  previous?.focus();
   void item.run();
 }
 
@@ -253,12 +256,8 @@ function onDialogKeydown(event: KeyboardEvent) {
 }
 
 function onGlobalKeydown(event: KeyboardEvent) {
-  if (
-    (event.ctrlKey || event.metaKey) &&
-    !event.shiftKey &&
-    !event.altKey &&
-    event.key.toLowerCase() === "k"
-  ) {
+  const isK = event.code ? event.code === "KeyK" : event.key.toLowerCase() === "k";
+  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && isK) {
     event.preventDefault();
     event.stopPropagation();
     uiStore.setCommandPaletteOpen(!uiStore.commandPaletteOpen);

@@ -4,6 +4,11 @@
 
 ## [Unreleased]
 
+### Changed
+
+- 编辑器内核由 Monaco 迁移至 CodeMirror 6，保留双栏编辑、跨工作区独立撤销历史、查找替换、语法高亮与只读 MergeView 对比，并移除 Monaco 运行时与 worker。
+- 保留文档原有换行符（含 CRLF），补充 Tab 四空格缩进、Ctrl/Cmd+Shift+Z 重做与编辑器适配层测试。
+
 ## [100.3.2] - 2026-12-16
 
 ### Changed

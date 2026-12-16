@@ -1,6 +1,6 @@
-/** 根据文本内容猜测语言（返回 Monaco language id），用于编辑器的“自动检测”模式 */
+/** 根据文本内容猜测语言（返回编辑器语言 id），用于编辑器的“自动检测”模式 */
 export function detectLanguage(text: string): string {
-  const t = text.trim();
+  const t = text.replace(/\r\n?/g, "\n").trim();
   if (!t) return "plaintext";
 
   // JSON：以 { 或 [ 开头且能完整解析

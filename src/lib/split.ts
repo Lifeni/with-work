@@ -61,13 +61,13 @@ export function splitText(text: string, opts: SplitOptions): SplitResult {
   switch (delimiter) {
     case "auto": {
       const d = detectDelimiter(text);
-      if (d === "newline") parts = text.split(/\r?\n/);
+      if (d === "newline") parts = text.split(/\r\n?|\n/);
       else if (d === "space") parts = text.split(/[ \t]+/);
       else parts = text.split(DELIMITER_LITERALS[d]);
       break;
     }
     case "newline":
-      parts = text.split(/\r?\n/);
+      parts = text.split(/\r\n?|\n/);
       break;
     case "comma":
       parts = text.split(",");
@@ -108,7 +108,7 @@ export function splitText(text: string, opts: SplitOptions): SplitResult {
 /** 将文本按行拆分（参考列表、对比列表使用），去空白与空行 */
 export function splitLines(text: string): string[] {
   return text
-    .split(/\r?\n/)
+    .split(/\r\n?|\n/)
     .map((s) => s.trim())
     .filter(Boolean);
 }

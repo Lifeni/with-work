@@ -10,6 +10,11 @@ describe("全局文本工具", () => {
     expect(tool!.run(" 甲\t乙 \n  丙　丁 ")).toEqual({ ok: true, text: "甲乙\n丙丁" });
   });
 
+  it("行工具兼容 CR-only 换行文档", () => {
+    const tool = tools.find((t) => t.id === "lines-sort-asc")!;
+    expect(tool.run("b\ra\rc")).toEqual({ ok: true, text: "a\nb\nc" });
+  });
+
   it("自定义分割正则为空或无效时返回错误，而不是空文本", () => {
     const tool = tools.find((t) => t.id === "split-list")!;
 

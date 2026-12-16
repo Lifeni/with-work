@@ -5,6 +5,8 @@ import CommandPalette from "@/components/shared/CommandPalette.vue";
 import { resetStores } from "@/test/resetStores";
 import { useUiStore } from "@/stores/ui";
 import { useWorkspaceStore } from "@/stores/workspace";
+import { setActiveEditor } from "@/lib/editorBridge";
+import { createMockEditor } from "@/test/mockEditor";
 
 beforeEach(() => {
   resetStores();
@@ -37,6 +39,17 @@ describe("CommandPalette", () => {
     wrapper.unmount();
   });
 
+  it("非拉丁键盘布局下按物理键位 K 仍可打开命令面板", async () => {
+    const wrapper = mount(CommandPalette, { attachTo: document.body });
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "л", code: "KeyK", ctrlKey: true, cancelable: true }),
+    );
+    await flushPromises();
+
+    expect(useUiStore().commandPaletteOpen).toBe(true);
+    wrapper.unmount();
+  });
+
   it("目标元素阻止冒泡时仍能从捕获阶段打开命令面板", async () => {
     const wrapper = mount(CommandPalette, { attachTo: document.body });
     const target = document.createElement("textarea");
@@ -57,7 +70,7 @@ describe("CommandPalette", () => {
     wrapper.unmount();
   });
 
-  it("Ctrl+Shift+K 保留 Monaco 删除行快捷键，不打开命令面板", async () => {
+  it("Ctrl+Shift+K 保留编辑器删除行快捷键，不打开命令面板", async () => {
     const wrapper = mount(CommandPalette, { attachTo: document.body });
     const event = new KeyboardEvent("keydown", {
       key: "K",
@@ -102,6 +115,35 @@ describe("CommandPalette", () => {
     await vi.waitFor(() => {
       expect(workspace.workspaces[0].left).toBe("a\nb");
     });
+    wrapper.unmount();
+  });
+
+  it("执行文本工具时先恢复旧焦点，再由工具把焦点交还编辑器", async () => {
+    const workspace = useWorkspaceStore();
+    const id = workspace.createWorkspace();
+    workspace.setLeft(id, "b\na");
+    const mock = createMockEditor("b\na");
+    const focusSpy = vi.spyOn(mock.editor, "focus");
+    setActiveEditor(mock.editor);
+    const trigger = document.createElement("button");
+    document.body.appendChild(trigger);
+    const restoreSpy = vi.spyOn(trigger, "focus");
+    trigger.focus();
+
+    const wrapper = mount(CommandPalette, { attachTo: document.body });
+    useUiStore().setCommandPaletteOpen(true);
+    const input = await paletteInput();
+    await typeQuery(input, "升序");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await flushPromises();
+
+    expect(restoreSpy).toHaveBeenCalled();
+    expect(focusSpy).toHaveBeenCalled();
+    expect(restoreSpy.mock.invocationCallOrder[0]).toBeLessThan(
+      focusSpy.mock.invocationCallOrder[0],
+    );
+
+    setActiveEditor(null);
     wrapper.unmount();
   });
 });

@@ -65,10 +65,10 @@ export default defineConfig(({ mode }) => {
                 ],
               },
               workbox: {
-                // ttf 是 Monaco 的 codicon 字体；png 是 PWA 安装图标，离线时也应命中缓存
-                globPatterns: ["**/*.{js,css,html,svg,ico,woff2,ttf,png,webmanifest}"],
-                // 按需 Monaco 主包约 2.4MB；6MB 上限足够覆盖当前全部必要资源
-                maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+                // 字体与 PWA 图标同样需要离线命中缓存
+                globPatterns: ["**/*.{js,css,html,svg,ico,woff2,png,webmanifest}"],
+                // 当前全部预缓存资源约 2MB；4MB 上限为后续语言包与字体留出余量
+                maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
                 // 用户确认 SKIP_WAITING 后立即接管当前页面，触发 controllerchange 后再刷新
                 clientsClaim: true,
                 navigateFallback: "/index.html",
@@ -78,22 +78,7 @@ export default defineConfig(({ mode }) => {
         : []),
     ],
     resolve: {
-      alias: [
-        { find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) },
-        // 测试模式下把 Monaco 核心入口替换为最小替身（不影响构建）
-        ...(mode === "test"
-          ? [
-              {
-                find: /^monaco-editor$/,
-                replacement: fileURLToPath(new URL("./src/test/mockMonaco.ts", import.meta.url)),
-              },
-              {
-                find: /^monaco-editor\/esm\/vs\/editor\/editor\.api(?:\.js)?$/,
-                replacement: fileURLToPath(new URL("./src/test/mockMonaco.ts", import.meta.url)),
-              },
-            ]
-          : []),
-      ],
+      alias: [{ find: "@", replacement: fileURLToPath(new URL("./src", import.meta.url)) }],
     },
     server: {
       // 构建产物就在项目根目录下：dev 期间忽略它们，否则跑一次 pnpm build
