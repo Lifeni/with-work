@@ -4,6 +4,8 @@
 
 ## [Unreleased]
 
+## [100.3.2] - 2026-12-16
+
 ### Changed
 
 - 工具执行改为显式成功/错误结果，无效自定义正则不再覆盖编辑器内容。
@@ -55,6 +57,7 @@
 - 补齐工作区标签、弹窗、下拉菜单、分隔条和动态状态的键盘与读屏交互。
 - 修复多工作区撤销历史、文件写回目标、持久化迁移和 PWA 更新链路中的边界问题。
 
-[Unreleased]: https://github.com/Lifeni/with-work/compare/v100.3.1...HEAD
+[Unreleased]: https://github.com/Lifeni/with-work/compare/v100.3.2...HEAD
+[100.3.2]: https://github.com/Lifeni/with-work/releases/tag/v100.3.2
 [100.3.1]: https://github.com/Lifeni/with-work/releases/tag/v100.3.1
 [100.3.0]: https://github.com/Lifeni/with-work/releases/tag/v100.3.0
