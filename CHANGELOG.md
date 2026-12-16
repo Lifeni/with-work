@@ -4,10 +4,13 @@
 
 ## [Unreleased]
 
+## [100.4.0] - 2026-12-16
+
 ### Changed
 
 - 编辑器内核由 Monaco 迁移至 CodeMirror 6，保留双栏编辑、跨工作区独立撤销历史、查找替换、语法高亮与只读 MergeView 对比，并移除 Monaco 运行时与 worker。
-- 保留文档原有换行符（含 CRLF），补充 Tab 四空格缩进、Ctrl/Cmd+Shift+Z 重做与编辑器适配层测试。
+- 保留文档原有换行符（含 LF/CRLF/CR 并归一化混合换行），修复 CRLF 下查找与全部替换不一致；补齐中文 IME 组合输入、触屏输入、可访问名称、物理键位快捷键、Tab 四空格缩进、Esc 临时退出焦点与 Ctrl/Cmd+Shift+Z 重做。
+- 编辑器产物约 272KB gzip，PWA 预缓存降至 20 项 / 1.9MB；完成 4.6MB 大文档输入、查找与自动保存烟测。
 - 更新 `@fontsource/inter`、ESLint、jsdom、Prettier、typescript-eslint 与 Vite 到兼容小版本；TypeScript 7 因 typescript-eslint peer 上限暂不跟进。
 
 ## [100.3.2] - 2026-12-16
@@ -63,7 +66,8 @@
 - 补齐工作区标签、弹窗、下拉菜单、分隔条和动态状态的键盘与读屏交互。
 - 修复多工作区撤销历史、文件写回目标、持久化迁移和 PWA 更新链路中的边界问题。
 
-[Unreleased]: https://github.com/Lifeni/with-work/compare/v100.3.2...HEAD
+[Unreleased]: https://github.com/Lifeni/with-work/compare/v100.4.0...HEAD
+[100.4.0]: https://github.com/Lifeni/with-work/releases/tag/v100.4.0
 [100.3.2]: https://github.com/Lifeni/with-work/releases/tag/v100.3.2
 [100.3.1]: https://github.com/Lifeni/with-work/releases/tag/v100.3.1
 [100.3.0]: https://github.com/Lifeni/with-work/releases/tag/v100.3.0
