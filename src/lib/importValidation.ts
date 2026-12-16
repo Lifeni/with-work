@@ -1,5 +1,7 @@
-import type { ReplaceRule, SortTemplate, StagingItem, TextTemplate } from "@/types";
+import type { ReplaceRule, SortTemplate, StagingItem, TextTemplate, Workspace } from "@/types";
+import { validateReplacePattern } from "./replace";
 import { uid } from "./utils";
+import { normalizeWorkspace } from "./workspaceMigration";
 
 type ParseResult<T> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -63,6 +65,7 @@ export function parseReplaceRuleItems(raw: unknown): ParseResult<ReplaceRule[]> 
     if (!isRecord(value)) return null;
     const find = typeof value.find === "string" ? value.find : "";
     if (!find) return null;
+    if (value.isRegex === true && validateReplacePattern(find, true)) return null;
     return {
       id: itemId(value, usedIds),
       name: nonEmptyString(value.name) ?? (find.length > 12 ? `${find.slice(0, 12)}…` : find),
@@ -100,4 +103,21 @@ export function parseTextTemplateItems(raw: unknown): ParseResult<TextTemplate[]
       ...(group ? { group } : {}),
     };
   });
+}
+
+export function parseWorkspaceItems(raw: unknown): ParseResult<Workspace[]> {
+  if (!Array.isArray(raw)) {
+    return { ok: false, error: "工作区数据格式不正确：应为数组" };
+  }
+  const items: Workspace[] = [];
+  const usedIds = new Set<string>();
+  for (const [index, value] of raw.entries()) {
+    const workspace = normalizeWorkspace(value);
+    if (!workspace) return { ok: false, error: `工作区第 ${index + 1} 项格式不正确` };
+    let id = workspace.id;
+    while (usedIds.has(id)) id = uid();
+    usedIds.add(id);
+    items.push({ ...workspace, id });
+  }
+  return { ok: true, data: items };
 }

@@ -17,6 +17,7 @@ import {
   parseSortTemplateItems,
   parseStagingItems,
   parseTextTemplateItems,
+  parseWorkspaceItems,
 } from "./importValidation";
 
 export function collectBackup(): BackupData {
@@ -72,16 +73,13 @@ export function parseBackup(
     if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5) {
       return { ok: false, error: `不支持的备份版本：${version}` };
     }
-    // workspaces 缺失/非数组说明文件残缺：此时归一化会得到空数组，
-    // 导入后会把用户现有工作区全部清空且没有任何提示，必须直接拒绝
-    if (!Array.isArray(data.workspaces)) {
-      return { ok: false, error: "文件格式不正确：缺少有效的工作区数据" };
-    }
     const rawDiff = (data.diff ?? {}) as Partial<BackupData["diff"]>;
+    const workspaces = parseWorkspaceItems(data.workspaces);
     const staging = parseStagingItems(data.staging);
     const rules = parseReplaceRuleItems(data.rules);
     const templates = parseSortTemplateItems(data.templates);
     const textTemplates = parseTextTemplateItems(data.textTemplates);
+    if (!workspaces.ok) return { ok: false, error: `文件格式不正确：${workspaces.error}` };
     if (!staging.ok) return staging;
     if (!rules.ok) return rules;
     if (!templates.ok) return templates;
@@ -94,7 +92,7 @@ export function parseBackup(
       data: {
         ...data,
         version,
-        workspaces: normalizeWorkspaces(data.workspaces),
+        workspaces: workspaces.data,
         staging: staging.data,
         rules: rules.data,
         templates: templates.data,
@@ -110,7 +108,7 @@ export function parseBackup(
   }
 }
 
-export function applyBackup(d: BackupData) {
+export async function applyBackup(d: BackupData) {
   // parseBackup 已归一化过一次；这里再跑一次是幂等的防御（applyBackup 也可能被直接调用），
   // 保证无论调用路径如何，写入 store 的都是当前结构的工作区。
   useWorkspaceStore().replaceAll(normalizeWorkspaces(d.workspaces));
@@ -137,6 +135,7 @@ export function applyBackup(d: BackupData) {
     if (!target.left && diff.left) wsStore.setLeft(target.id, diff.left);
     if (!target.right && diff.right) wsStore.setRight(target.id, diff.right);
   }
+  await clearWorkspaceFileBindings();
   applyTheme(settings.theme);
 }
 
@@ -230,14 +229,19 @@ export function exportCurrentWorkspace() {
  * 同时停写并清空 IndexedDB，避免内存中的旧状态被写回——因此调用方必须在清空后
  * 立即刷新页面（`clearAllData` 即如此）；页面重载单独拆出只是为了便于测试验证清理结果。
  */
-export async function clearAllStoredData() {
-  // 先停写并等待已在途的 IndexedDB 事务结束，再统一清除，避免旧内容在清空后落盘
-  await clearPersistedState();
-  await clearRecentFileHistory();
-  await clearWorkspaceFileBindings();
+export async function clearAllStoredData(): Promise<boolean> {
+  // 先清文件句柄分表；即使这一步失败，核心状态与 localStorage 仍完整保留。
+  const [recentCleared, bindingsCleared] = await Promise.all([
+    clearRecentFileHistory(),
+    clearWorkspaceFileBindings(),
+  ]);
+  if (!recentCleared || !bindingsCleared) return false;
+  // 最后停写并清空核心状态，避免旧内容在清空后落盘。
+  return clearPersistedState();
 }
 
-export async function clearAllData() {
-  await clearAllStoredData();
+export async function clearAllData(): Promise<boolean> {
+  if (!(await clearAllStoredData())) return false;
   location.reload();
+  return true;
 }

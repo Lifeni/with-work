@@ -11,7 +11,7 @@ import { useCardDrag } from "@/hooks/useCardDrag";
 import { getToolInput } from "@/lib/applyTool";
 import { getActiveEditor } from "@/lib/editorBridge";
 import { hasDragType } from "@/lib/drag";
-import { applyReplacements } from "@/lib/replace";
+import { applyReplacementsResult } from "@/lib/replace";
 import { sortByReference } from "@/lib/sort";
 import { splitLines } from "@/lib/split";
 import { cn, uid } from "@/lib/utils";
@@ -99,8 +99,18 @@ function applyRuleToEditor(rule: ReplaceRule) {
     const selection = editor.getSelection();
     const range = selection && !selection.isEmpty() ? selection : model.getFullModelRange();
     const source = model.getValueInRange(range);
-    const result = applyReplacements(source, rule.find, rule.replace, rule.isRegex, rule.matchCase);
-    editor.executeEdits("ww-rule", [{ range, text: result }]);
+    const result = applyReplacementsResult(
+      source,
+      rule.find,
+      rule.replace,
+      rule.isRegex,
+      rule.matchCase,
+    );
+    if (!result.ok) {
+      toast(result.error);
+      return;
+    }
+    editor.executeEdits("ww-rule", [{ range, text: result.text }]);
     editor.focus();
     toast(`已按规则「${rule.name}」替换`);
     return;
@@ -112,10 +122,18 @@ function applyRuleToEditor(rule: ReplaceRule) {
     toast("没有可应用规则的工作区");
     return;
   }
-  workspaceStore.setLeft(
-    active.id,
-    applyReplacements(active.left ?? "", rule.find, rule.replace, rule.isRegex, rule.matchCase),
+  const result = applyReplacementsResult(
+    active.left ?? "",
+    rule.find,
+    rule.replace,
+    rule.isRegex,
+    rule.matchCase,
   );
+  if (!result.ok) {
+    toast(result.error);
+    return;
+  }
+  workspaceStore.setLeft(active.id, result.text);
   toast(`已按规则「${rule.name}」替换`);
 }
 

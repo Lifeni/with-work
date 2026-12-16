@@ -18,6 +18,7 @@ import { useStagingStore } from "@/stores/staging";
 import { useTemplatesStore } from "@/stores/templates";
 import { useTextTemplatesStore } from "@/stores/textTemplates";
 import { useWorkspaceStore } from "@/stores/workspace";
+import { workspaceFileBindings } from "@/lib/recentFiles";
 
 // 每个用例前重置所有 store，避免 persist 恢复的旧状态串扰
 beforeEach(() => {
@@ -132,7 +133,7 @@ describe("collectBackup", () => {
     expect(d.exportedAt).toBeTruthy();
   });
 
-  it("备份并恢复工具栏显隐设置", () => {
+  it("备份并恢复工具栏显隐设置", async () => {
     useSettingsStore().setHiddenEditorToolbarItems(["replace-rules", "sort-manage"]);
     useSettingsStore().setHiddenTextToolIds(["lines-dedupe", "text-upper"]);
 
@@ -142,7 +143,7 @@ describe("collectBackup", () => {
 
     useSettingsStore().setHiddenEditorToolbarItems([]);
     useSettingsStore().setHiddenTextToolIds([]);
-    applyBackup(d);
+    await applyBackup(d);
     expect(useSettingsStore().hiddenEditorToolbarItems).toEqual(["replace-rules", "sort-manage"]);
     expect(useSettingsStore().hiddenTextToolIds).toEqual(["lines-dedupe", "text-upper"]);
   });
@@ -170,7 +171,7 @@ describe("collectBackup", () => {
     expect(r.ok).toBe(true);
   });
 
-  it("宽容处理缺字段的备份：补默认值而不是让恢复流程抛错", () => {
+  it("宽容处理缺字段的备份：补默认值而不是让恢复流程抛错", async () => {
     const r = parseBackup(JSON.stringify({ app: "with-work", version: 5, workspaces: [] }));
     expect(r.ok).toBe(true);
     if (!r.ok) return;
@@ -183,7 +184,7 @@ describe("collectBackup", () => {
     expect(r.data.settings.theme).toBe("system");
     expect(r.data.settings.fontSize).toBe(14);
     expect(r.data.diff).toEqual({ left: "", right: "" });
-    expect(() => applyBackup(r.data)).not.toThrow();
+    await expect(applyBackup(r.data)).resolves.toBeUndefined();
   });
 
   it("缺少 workspaces 的残缺备份被拒绝，避免静默清空现有工作区", () => {
@@ -195,6 +196,29 @@ describe("collectBackup", () => {
   it("workspaces 非数组时同样拒绝", () => {
     const r = parseBackup(JSON.stringify({ app: "with-work", version: 5, workspaces: "坏数据" }));
     expect(r.ok).toBe(false);
+  });
+
+  it("工作区含非法条目时拒绝整份备份，重复 ID 会自动去重", () => {
+    const invalid = parseBackup(
+      JSON.stringify({ ...BASE_BACKUP, version: 5, workspaces: [{ id: "w1" }, null] }),
+    );
+    expect(invalid.ok).toBe(false);
+    if (!invalid.ok) expect(invalid.error).toContain("工作区第 2 项");
+
+    const duplicate = parseBackup(
+      JSON.stringify({
+        ...BASE_BACKUP,
+        version: 5,
+        workspaces: [
+          { id: "same", name: "一", left: "甲" },
+          { id: "same", name: "二", left: "乙" },
+        ],
+      }),
+    );
+    expect(duplicate.ok).toBe(true);
+    if (duplicate.ok) {
+      expect(new Set(duplicate.data.workspaces.map((workspace) => workspace.id)).size).toBe(2);
+    }
   });
 
   it("旧备份缺少 theme 时补为跟随系统，而不是被强制成浅色", () => {
@@ -239,7 +263,7 @@ describe("collectBackup", () => {
     if (!r.ok) expect(r.error).toContain("替换规则");
   });
 
-  it("v1/v2 的 diff 只回填到没有内容的工作区", () => {
+  it("v1/v2 的 diff 只回填到没有内容的工作区", async () => {
     const d = {
       ...BASE_BACKUP,
       version: 2,
@@ -250,12 +274,12 @@ describe("collectBackup", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
 
-    applyBackup(r.data);
+    await applyBackup(r.data);
 
     expect(useWorkspaceStore().workspaces[0].left).toBe("一号自己的内容");
   });
 
-  it("导入旧备份时把只有 content 的工作区迁移到左栏", () => {
+  it("导入旧备份时把只有 content 的工作区迁移到左栏", async () => {
     const d = {
       ...BASE_BACKUP,
       version: 3,
@@ -267,14 +291,14 @@ describe("collectBackup", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
 
-    applyBackup(r.data);
+    await applyBackup(r.data);
 
     const ws = useWorkspaceStore().workspaces[0];
     expect(ws.left).toBe("旧版单栏内容");
     expect(ws.right).toBe("");
   });
 
-  it("导入 v1/v2 备份时用 diff 填补空栏，且不覆盖已迁移的内容", () => {
+  it("导入 v1/v2 备份时用 diff 填补空栏，且不覆盖已迁移的内容", async () => {
     const d = {
       ...BASE_BACKUP,
       version: 2,
@@ -285,7 +309,7 @@ describe("collectBackup", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
 
-    applyBackup(r.data);
+    await applyBackup(r.data);
 
     const ws = useWorkspaceStore().workspaces[0];
     // 左栏保留迁移出来的单栏内容，右栏此前为空，用 diff 补上
@@ -293,7 +317,7 @@ describe("collectBackup", () => {
     expect(ws.right).toBe("右栏");
   });
 
-  it("导入 v1/v2 备份且工作区没有任何内容时，diff 两栏都回填", () => {
+  it("导入 v1/v2 备份且工作区没有任何内容时，diff 两栏都回填", async () => {
     const d = {
       ...BASE_BACKUP,
       version: 1,
@@ -304,14 +328,14 @@ describe("collectBackup", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
 
-    applyBackup(r.data);
+    await applyBackup(r.data);
 
     const ws = useWorkspaceStore().workspaces[0];
     expect(ws.left).toBe("左栏");
     expect(ws.right).toBe("右栏");
   });
 
-  it("导入 v3 及更新备份时不把 diff 快照覆盖到恢复出的工作区", () => {
+  it("导入 v3 及更新备份时不把 diff 快照覆盖到恢复出的工作区", async () => {
     const d = {
       ...BASE_BACKUP,
       version: 5,
@@ -324,11 +348,39 @@ describe("collectBackup", () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
 
-    applyBackup(r.data);
+    await applyBackup(r.data);
 
     const ws = useWorkspaceStore().workspaces[0];
     expect(ws.left).toBe("一号自己的内容");
     expect(ws.right).toBe("右栏");
+  });
+
+  it("导入备份递增代次并解除旧的文件绑定", async () => {
+    const store = useWorkspaceStore();
+    const before = store.replaceGeneration;
+    workspaceFileBindings.value = [
+      {
+        workspaceId: "w1",
+        name: "旧文件.txt",
+        handle: { name: "旧文件.txt" } as FileSystemFileHandle,
+        boundAt: 1,
+        side: "left",
+      },
+    ];
+    const r = parseBackup(
+      JSON.stringify({
+        ...BASE_BACKUP,
+        version: 5,
+        workspaces: [{ id: "w1", name: "导入", left: "新内容" }],
+      }),
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+
+    await applyBackup(r.data);
+
+    expect(store.replaceGeneration).toBe(before + 1);
+    expect(workspaceFileBindings.value).toEqual([]);
   });
 });
 

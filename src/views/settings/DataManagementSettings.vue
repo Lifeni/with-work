@@ -16,7 +16,7 @@ import {
 import { useRulesStore } from "@/stores/rules";
 import { useStagingStore } from "@/stores/staging";
 import { useToastStore } from "@/stores/toast";
-import type { BackupData } from "@/types";
+import type { BackupData, ReplaceRule } from "@/types";
 import { readJsonTextFile } from "@/lib/fileImport";
 
 const ACTION_BUTTON_CLASS = "h-7 w-full text-xs";
@@ -26,9 +26,11 @@ const stagingStore = useStagingStore();
 const toast = useToastStore().push;
 
 const pendingBackup = ref<BackupData | null>(null);
+const pendingRules = ref<ReplaceRule[] | null>(null);
 const confirmImport = ref(false);
 const confirmClearStaging = ref(false);
 const confirmClearAll = ref(false);
+const clearingAll = ref(false);
 const backupRef = ref<HTMLInputElement | null>(null);
 const rulesRef = ref<HTMLInputElement | null>(null);
 
@@ -67,8 +69,7 @@ const onRulesFile = (e: Event) => {
       toast(res.error);
       return;
     }
-    rulesStore.replaceAll(res.rules);
-    toast(`已导入 ${res.rules.length} 条替换规则`);
+    pendingRules.value = res.rules;
   });
 };
 
@@ -76,6 +77,17 @@ function clearStaging() {
   stagingStore.clear();
   confirmClearStaging.value = false;
   toast("暂存区已清空");
+}
+
+async function handleClearAll() {
+  if (clearingAll.value) return;
+  clearingAll.value = true;
+  const cleared = await clearAllData();
+  clearingAll.value = false;
+  if (!cleared) {
+    confirmClearAll.value = false;
+    toast("清空失败，请稍后重试");
+  }
 }
 </script>
 
@@ -154,13 +166,13 @@ function clearStaging() {
     <ConfirmDialog
       :open="confirmImport"
       title="导入备份"
-      description="导入备份将覆盖当前的全部数据（工作区、暂存区、规则、模板、设置），确定继续吗？"
+      description="导入备份将覆盖工作区、暂存区、规则、模板与设置，并解除当前工作区的文件绑定，确定继续吗？"
       confirm-text="覆盖导入"
       destructive
       @confirm="
-        () => {
+        async () => {
           if (pendingBackup) {
-            applyBackup(pendingBackup);
+            await applyBackup(pendingBackup);
             toast('备份已导入');
           }
           confirmImport = false;
@@ -189,8 +201,29 @@ function clearStaging() {
       description="将删除本地保存的全部工作区、暂存区、规则与设置，此操作不可恢复。"
       confirm-text="全部清空"
       destructive
-      @confirm="clearAllData()"
+      @confirm="handleClearAll"
       @cancel="confirmClearAll = false"
+    />
+    <ConfirmDialog
+      :open="pendingRules !== null"
+      title="导入替换规则"
+      :description="
+        pendingRules
+          ? `将用导入的 ${pendingRules.length} 条规则覆盖当前 ${rulesStore.rules.length} 条规则，确定继续吗？`
+          : undefined
+      "
+      confirm-text="覆盖导入"
+      destructive
+      @confirm="
+        () => {
+          if (pendingRules) {
+            rulesStore.replaceAll(pendingRules);
+            toast(`已导入 ${pendingRules.length} 条替换规则`);
+          }
+          pendingRules = null;
+        }
+      "
+      @cancel="pendingRules = null"
     />
   </SectionCard>
 </template>

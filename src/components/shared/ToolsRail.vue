@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { Download, Search, Settings, Trash, Upload } from "@vicons/tabler";
 import ConfirmDialog from "@/components/shared/ConfirmDialog.vue";
 import FileMenu from "@/components/shared/FileMenu.vue";
@@ -23,7 +23,7 @@ import { useRulesStore } from "@/stores/rules";
 import { useTemplatesStore } from "@/stores/templates";
 import { useToastStore } from "@/stores/toast";
 import { useUiStore } from "@/stores/ui";
-import type { BackupData } from "@/types";
+import type { BackupData, ReplaceRule, SortTemplate } from "@/types";
 
 /**
  * 左侧品牌栏：Logo + 竖排标题（中文左列 / 英文右列 底部对齐）；
@@ -33,11 +33,24 @@ const uiStore = useUiStore();
 const toast = useToastStore().push;
 
 const pendingBackup = ref<BackupData | null>(null);
+const pendingCollectionImport = ref<
+  { kind: "rules"; items: ReplaceRule[] } | { kind: "templates"; items: SortTemplate[] } | null
+>(null);
 const confirmImport = ref(false);
 const confirmClearAll = ref(false);
+const clearingAll = ref(false);
 const backupRef = ref<HTMLInputElement | null>(null);
 const rulesRef = ref<HTMLInputElement | null>(null);
 const templatesRef = ref<HTMLInputElement | null>(null);
+
+const pendingCollectionDescription = computed(() => {
+  const pending = pendingCollectionImport.value;
+  if (!pending) return undefined;
+  if (pending.kind === "rules") {
+    return `将用导入的 ${pending.items.length} 条规则覆盖当前 ${useRulesStore().rules.length} 条规则，确定继续吗？`;
+  }
+  return `将用导入的 ${pending.items.length} 个模板覆盖当前 ${useTemplatesStore().templates.length} 个模板，确定继续吗？`;
+});
 
 /** 导出菜单项 */
 const exportMenuOptions = [
@@ -130,8 +143,7 @@ const onRulesFile = (e: Event) => {
       toast(res.error);
       return;
     }
-    useRulesStore().replaceAll(res.rules);
-    toast(`已导入 ${res.rules.length} 条替换规则`);
+    pendingCollectionImport.value = { kind: "rules", items: res.rules };
   });
 };
 
@@ -150,10 +162,20 @@ const onTemplatesFile = (e: Event) => {
       toast(res.error);
       return;
     }
-    useTemplatesStore().replaceAll(res.templates);
-    toast(`已导入 ${res.templates.length} 个排序模板`);
+    pendingCollectionImport.value = { kind: "templates", items: res.templates };
   });
 };
+
+async function handleClearAll() {
+  if (clearingAll.value) return;
+  clearingAll.value = true;
+  const cleared = await clearAllData();
+  clearingAll.value = false;
+  if (!cleared) {
+    confirmClearAll.value = false;
+    toast("清空失败，请稍后重试");
+  }
+}
 </script>
 
 <template>
@@ -263,13 +285,13 @@ const onTemplatesFile = (e: Event) => {
     <ConfirmDialog
       :open="confirmImport"
       title="导入备份"
-      description="导入备份将覆盖当前的全部数据（工作区、暂存区、规则、模板、设置），确定继续吗？"
+      description="导入备份将覆盖工作区、暂存区、规则、模板与设置，并解除当前工作区的文件绑定，确定继续吗？"
       confirm-text="覆盖导入"
       destructive
       @confirm="
-        () => {
+        async () => {
           if (pendingBackup) {
-            applyBackup(pendingBackup);
+            await applyBackup(pendingBackup);
             toast('备份已导入');
           }
           confirmImport = false;
@@ -284,12 +306,33 @@ const onTemplatesFile = (e: Event) => {
       "
     />
     <ConfirmDialog
+      :open="pendingCollectionImport !== null"
+      :title="pendingCollectionImport?.kind === 'templates' ? '导入排序模板' : '导入替换规则'"
+      :description="pendingCollectionDescription"
+      confirm-text="覆盖导入"
+      destructive
+      @confirm="
+        () => {
+          const pending = pendingCollectionImport;
+          if (pending?.kind === 'rules') {
+            useRulesStore().replaceAll(pending.items);
+            toast(`已导入 ${pending.items.length} 条替换规则`);
+          } else if (pending?.kind === 'templates') {
+            useTemplatesStore().replaceAll(pending.items);
+            toast(`已导入 ${pending.items.length} 个排序模板`);
+          }
+          pendingCollectionImport = null;
+        }
+      "
+      @cancel="pendingCollectionImport = null"
+    />
+    <ConfirmDialog
       :open="confirmClearAll"
       title="清空所有数据"
       description="将删除本地保存的全部工作区、暂存区、规则与设置，此操作不可恢复。"
       confirm-text="全部清空"
       destructive
-      @confirm="clearAllData()"
+      @confirm="handleClearAll"
       @cancel="confirmClearAll = false"
     />
   </aside>

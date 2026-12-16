@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { applyReplacements, computeReplacement, escapeRegExp } from "./replace";
+import {
+  applyReplacements,
+  applyReplacementsResult,
+  computeReplacement,
+  escapeRegExp,
+  validateReplacePattern,
+} from "./replace";
 
 describe("escapeRegExp", () => {
   it("转义正则特殊字符", () => {
@@ -59,5 +65,18 @@ describe("applyReplacements", () => {
 
   it("无效正则返回原文", () => {
     expect(applyReplacements("abc", "(", "x", true, false)).toBe("abc");
+  });
+
+  it("结果接口显式返回正则错误", () => {
+    expect(validateReplacePattern("(", true)).toBe("正则表达式无效");
+    expect(validateReplacePattern("(", false)).toBeNull();
+    expect(applyReplacementsResult("abc", "(", "x", true, false)).toEqual({
+      ok: false,
+      error: "正则表达式无效",
+    });
+    expect(applyReplacementsResult("abc", "b", "x", false, true)).toEqual({
+      ok: true,
+      text: "axc",
+    });
   });
 });

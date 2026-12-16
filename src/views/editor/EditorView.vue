@@ -30,7 +30,7 @@ import { resolveEditorFontFamily } from "@/lib/editorFontFamily";
 import { hasDragType } from "@/lib/drag";
 import { readTextFile } from "@/lib/fileImport";
 import { extractUniqueDifferences } from "@/lib/extractDifferences";
-import { applyReplacements } from "@/lib/replace";
+import { applyReplacementsResult } from "@/lib/replace";
 import { splitLines } from "@/lib/split";
 import { resolveTheme } from "@/lib/theme";
 import { MAX_EDITOR_SPLIT, MIN_EDITOR_SPLIT } from "@/lib/settingsMigration";
@@ -39,6 +39,7 @@ import {
   cleanupWorkspaceModels,
   findWorkspaceIdByModel,
   getWorkspaceModels,
+  resetWorkspaceModels,
 } from "@/lib/workspaceModels";
 import { useRulesStore } from "@/stores/rules";
 import { useSettingsStore } from "@/stores/settings";
@@ -203,6 +204,17 @@ onUnmounted(() => {
   setActiveEditor(null);
 });
 
+// 备份整体导入等 replaceAll 操作会复用相同 ID；先解除当前挂载并销毁全部旧 Model，
+// 避免旧内容或导入前的撤销栈重新写回新工作区。
+watch(
+  () => wsStore.replaceGeneration,
+  () => {
+    leftEditor.value?.setModel(null);
+    rightEditor.value?.setModel(null);
+    resetWorkspaceModels();
+  },
+);
+
 // 无工作区时（全部删除）：清空编辑器引用，避免对已释放实例调用 setModel 崩溃
 watch(
   () => wsStore.workspaces.length,
@@ -355,8 +367,18 @@ function applyRuleDrop(ed: monaco.editor.IStandaloneCodeEditor, ruleId: string) 
   const model = ed.getModel();
   if (!rule || !model) return;
   const text = model.getValue();
-  const result = applyReplacements(text, rule.find, rule.replace, rule.isRegex, rule.matchCase);
-  ed.executeEdits("ww-rule-drop", [{ range: model.getFullModelRange(), text: result }]);
+  const result = applyReplacementsResult(
+    text,
+    rule.find,
+    rule.replace,
+    rule.isRegex,
+    rule.matchCase,
+  );
+  if (!result.ok) {
+    toast(result.error);
+    return;
+  }
+  ed.executeEdits("ww-rule-drop", [{ range: model.getFullModelRange(), text: result.text }]);
   toast(`已按规则「${rule.name}」替换`);
 }
 

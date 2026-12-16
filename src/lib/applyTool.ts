@@ -1,6 +1,11 @@
 import { getActiveEditor } from "./editorBridge";
 import { useWorkspaceStore } from "@/stores/workspace";
-import type { GlobalTool } from "@/tools/registry";
+import type { GlobalTool, ToolRunResult } from "@/tools/registry";
+
+export interface ApplyToolResult {
+  ok: boolean;
+  message: string;
+}
 
 /** 获取工具的处理输入：有选区取选区文本，否则取聚焦编辑器全文（回退工作区左栏） */
 export function getToolInput(): string {
@@ -19,8 +24,8 @@ export function getToolInput(): string {
 /** 执行工具：有选区替换选区，否则替换聚焦编辑器全文；编辑器内可 Ctrl+Z 撤销 */
 export function applyTool(
   tool: GlobalTool,
-  run: (input: string) => string,
-): { message: string } | null {
+  run: (input: string) => ToolRunResult,
+): ApplyToolResult | null {
   const wsStore = useWorkspaceStore();
   const activeId = wsStore.activeId;
   if (!activeId) return null;
@@ -37,9 +42,11 @@ export function applyTool(
       ? model.getValue()
       : (wsStore.workspaces.find((w) => w.id === activeId)?.left ?? "");
 
-  const output = run(input);
+  const result = run(input);
+  if (!result.ok) return { ok: false, message: result.error };
+  const output = result.text;
   if (input === output) {
-    return { message: `「${tool.name}」：内容没有变化` };
+    return { ok: true, message: `「${tool.name}」：内容没有变化` };
   }
 
   if (editor && model) {
@@ -50,5 +57,5 @@ export function applyTool(
   } else {
     wsStore.setLeft(activeId, output);
   }
-  return { message: `已执行「${tool.name}」，Ctrl+Z 可撤销` };
+  return { ok: true, message: `已执行「${tool.name}」，Ctrl+Z 可撤销` };
 }

@@ -31,4 +31,15 @@ describe("表单控件可访问名称", () => {
     input.unmount();
     textarea.unmount();
   });
+
+  it("受控 Input 输入后发出 update:modelValue 事件", async () => {
+    const wrapper = mount(Input, {
+      props: { modelValue: "" },
+      attrs: { "aria-label": "测试输入" },
+    });
+
+    await wrapper.get("input").setValue("(");
+
+    expect(wrapper.emitted("update:modelValue")?.at(-1)).toEqual(["("]);
+  });
 });

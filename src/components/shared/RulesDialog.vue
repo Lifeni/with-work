@@ -2,12 +2,14 @@
 import { computed, ref, watch } from "vue";
 import { Pencil, Plus, Trash } from "@vicons/tabler";
 import ManagerDialogFrame from "@/components/shared/ManagerDialogFrame.vue";
+import ConfirmDialog from "@/components/shared/ConfirmDialog.vue";
 import Button from "@/components/ui/button.vue";
 import Input from "@/components/ui/input.vue";
 import Toggle from "@/components/ui/toggle.vue";
 import { uid } from "@/lib/utils";
 import { exportRules, parseRules } from "@/lib/backup";
 import { readJsonTextFile } from "@/lib/fileImport";
+import { validateReplacePattern } from "@/lib/replace";
 import { useRulesStore } from "@/stores/rules";
 import { useToastStore } from "@/stores/toast";
 import type { ReplaceRule } from "@/types";
@@ -36,6 +38,7 @@ const isRegex = ref(false);
 const matchCase = ref(false);
 const editingId = ref<string | null>(null);
 const pendingDeleteId = ref<string | null>(null);
+const pendingImport = ref<ReplaceRule[] | null>(null);
 // 已应用的 editId（避免重复应用）
 const appliedEditId = ref<string | null>(null);
 
@@ -101,6 +104,11 @@ const save = () => {
     toast("请输入查找内容");
     return;
   }
+  const patternError = validateReplacePattern(find.value, isRegex.value);
+  if (patternError) {
+    toast(patternError);
+    return;
+  }
   const rule: ReplaceRule = {
     id: editingId.value ?? uid(),
     name:
@@ -127,8 +135,7 @@ const onImportFile = (file: File) => {
       toast(res.error);
       return;
     }
-    rulesStore.replaceAll(res.rules);
-    toast(`已导入 ${res.rules.length} 条替换规则`);
+    pendingImport.value = res.rules;
   });
 };
 
@@ -231,4 +238,25 @@ function confirmDelete() {
       </div>
     </div>
   </ManagerDialogFrame>
+  <ConfirmDialog
+    :open="pendingImport !== null"
+    title="导入替换规则"
+    :description="
+      pendingImport
+        ? `将用导入的 ${pendingImport.length} 条规则覆盖当前 ${rulesStore.rules.length} 条规则，确定继续吗？`
+        : undefined
+    "
+    confirm-text="覆盖导入"
+    destructive
+    @confirm="
+      () => {
+        if (pendingImport) {
+          rulesStore.replaceAll(pendingImport);
+          toast(`已导入 ${pendingImport.length} 条替换规则`);
+        }
+        pendingImport = null;
+      }
+    "
+    @cancel="pendingImport = null"
+  />
 </template>

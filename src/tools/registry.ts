@@ -12,7 +12,7 @@ import {
   SortDescending,
   Space,
 } from "@vicons/tabler";
-import { applyReplacements } from "@/lib/replace";
+import { applyReplacementsResult } from "@/lib/replace";
 import { splitText, type SplitDelimiter } from "@/lib/split";
 import { useRulesStore } from "@/stores/rules";
 
@@ -24,6 +24,8 @@ export interface ToolConfig {
   /** 按规则替换：选中的替换规则 id */
   ruleId?: string;
 }
+
+export type ToolRunResult = { ok: true; text: string } | { ok: false; error: string };
 
 export type ToolCategory = "行处理" | "文本转换" | "分割与规则";
 
@@ -37,12 +39,13 @@ export interface GlobalTool {
   needsConfig?: boolean;
   /** 默认不在悬浮工具栏显示，用户仍可在自定义菜单中开启 */
   defaultHidden?: boolean;
-  run: (input: string, config?: ToolConfig) => string;
+  run: (input: string, config?: ToolConfig) => ToolRunResult;
 }
 
 const lines = (input: string) => input.split(/\r?\n/);
 const join = (arr: string[]) => arr.join("\n");
 const compare = (a: string, b: string) => a.localeCompare(b, "zh-Hans-CN");
+const ok = (text: string): ToolRunResult => ({ ok: true, text });
 
 /**
  * 全局文本工具注册表。
@@ -57,7 +60,7 @@ export const tools: GlobalTool[] = [
     description: "按字母顺序升序排列每一行",
     icon: SortAscending,
     category: "行处理",
-    run: (i) => join([...lines(i)].sort(compare)),
+    run: (i) => ok(join([...lines(i)].sort(compare))),
   },
   {
     id: "lines-sort-desc",
@@ -65,7 +68,7 @@ export const tools: GlobalTool[] = [
     description: "按字母顺序降序排列每一行",
     icon: SortDescending,
     category: "行处理",
-    run: (i) => join([...lines(i)].sort((a, b) => -compare(a, b))),
+    run: (i) => ok(join([...lines(i)].sort((a, b) => -compare(a, b)))),
   },
   {
     id: "lines-reverse",
@@ -73,7 +76,7 @@ export const tools: GlobalTool[] = [
     description: "把每一行的顺序颠倒",
     icon: FlipVertical,
     category: "行处理",
-    run: (i) => join([...lines(i)].reverse()),
+    run: (i) => ok(join([...lines(i)].reverse())),
   },
   {
     id: "lines-dedupe",
@@ -81,7 +84,7 @@ export const tools: GlobalTool[] = [
     description: "删除重复的行（保留首次出现的位置）",
     icon: Filter,
     category: "行处理",
-    run: (i) => join([...new Set(lines(i))]),
+    run: (i) => ok(join([...new Set(lines(i))])),
   },
   {
     id: "lines-trim",
@@ -89,7 +92,7 @@ export const tools: GlobalTool[] = [
     description: "清理每一行两端的空白字符",
     icon: AlignLeft,
     category: "行处理",
-    run: (i) => join(lines(i).map((s) => s.trim())),
+    run: (i) => ok(join(lines(i).map((s) => s.trim()))),
   },
   {
     id: "lines-clean",
@@ -97,7 +100,7 @@ export const tools: GlobalTool[] = [
     description: "删除空白行",
     icon: Eraser,
     category: "行处理",
-    run: (i) => join(lines(i).filter((s) => s.trim() !== "")),
+    run: (i) => ok(join(lines(i).filter((s) => s.trim() !== ""))),
   },
   {
     id: "text-remove-spaces-tabs",
@@ -105,7 +108,7 @@ export const tools: GlobalTool[] = [
     description: "删除所有空格和 Tab，保留换行",
     icon: Space,
     category: "文本转换",
-    run: (i) => i.replace(/[^\S\r\n]/g, ""),
+    run: (i) => ok(i.replace(/[^\S\r\n]/g, "")),
   },
   {
     id: "text-upper",
@@ -113,7 +116,7 @@ export const tools: GlobalTool[] = [
     description: "全部转为大写字母",
     icon: LetterCaseUpper,
     category: "文本转换",
-    run: (i) => i.toUpperCase(),
+    run: (i) => ok(i.toUpperCase()),
   },
   {
     id: "text-lower",
@@ -121,7 +124,7 @@ export const tools: GlobalTool[] = [
     description: "全部转为小写字母",
     icon: LetterCaseLower,
     category: "文本转换",
-    run: (i) => i.toLowerCase(),
+    run: (i) => ok(i.toLowerCase()),
   },
   {
     id: "split-list",
@@ -139,7 +142,8 @@ export const tools: GlobalTool[] = [
         ignoreEmpty: cfg?.ignoreEmpty ?? true,
         dedupe: cfg?.dedupe ?? false,
       });
-      return r.items.join("\n");
+      if (r.error) return { ok: false, error: r.error };
+      return ok(r.items.join("\n"));
     },
   },
   {
@@ -152,8 +156,15 @@ export const tools: GlobalTool[] = [
     defaultHidden: true,
     run: (i, cfg) => {
       const rule = useRulesStore().rules.find((r) => r.id === cfg?.ruleId);
-      if (!rule) return i;
-      return applyReplacements(i, rule.find, rule.replace, rule.isRegex, rule.matchCase);
+      if (!rule) return { ok: false, error: "请选择要应用的替换规则" };
+      const result = applyReplacementsResult(
+        i,
+        rule.find,
+        rule.replace,
+        rule.isRegex,
+        rule.matchCase,
+      );
+      return result.ok ? ok(result.text) : result;
     },
   },
 ];

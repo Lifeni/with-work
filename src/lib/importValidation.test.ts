@@ -4,6 +4,7 @@ import {
   parseSortTemplateItems,
   parseStagingItems,
   parseTextTemplateItems,
+  parseWorkspaceItems,
 } from "./importValidation";
 
 describe("导入数据校验", () => {
@@ -57,5 +58,17 @@ describe("导入数据校验", () => {
     if (!result.ok) return;
     expect(result.data[0].text).toBe("内容");
     expect(Number.isFinite(result.data[0].createdAt)).toBe(true);
+  });
+
+  it("校验工作区条目并为重复 ID 重新生成唯一标识", () => {
+    const duplicate = parseWorkspaceItems([
+      { id: "same", name: "一", left: "甲" },
+      { id: "same", name: "二", right: "乙" },
+    ]);
+    expect(duplicate.ok).toBe(true);
+    if (!duplicate.ok) return;
+    expect(new Set(duplicate.data.map((workspace) => workspace.id)).size).toBe(2);
+
+    expect(parseWorkspaceItems([{ id: "w1" }, null]).ok).toBe(false);
   });
 });

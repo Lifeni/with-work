@@ -10,6 +10,7 @@ import { resetStores } from "@/test/resetStores";
 import { useRulesStore } from "@/stores/rules";
 import { useTemplatesStore } from "@/stores/templates";
 import { useTextTemplatesStore } from "@/stores/textTemplates";
+import { useWorkspaceStore } from "@/stores/workspace";
 import { tools } from "@/tools/registry";
 
 beforeEach(() => {
@@ -60,6 +61,30 @@ describe("ToolDialog 控件样式", () => {
     expect(select.props("bordered")).toBe(true);
     expect(select.props("menuSize")).toBe("small");
     expect(select.classes()).toContain("ww-control-text");
+    wrapper.unmount();
+  });
+
+  it("无效自定义分割正则时显示错误并禁用执行", async () => {
+    const workspace = useWorkspaceStore();
+    const workspaceId = workspace.createWorkspace();
+    workspace.setLeft(workspaceId, "甲,乙");
+    const tool = tools.find((candidate) => candidate.id === "split-list")!;
+    const wrapper = mount(ToolDialog, { props: { tool } });
+    await tick();
+
+    wrapper.findComponent(NSelect).vm.$emit("update:value", "custom");
+    await tick();
+    const customInput = dialogInputs().find(
+      (input) => input.getAttribute("aria-label") === "自定义分隔符正则",
+    )!;
+    const valueSetter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    valueSetter.call(customInput, "(");
+    customInput.dispatchEvent(new InputEvent("input", { bubbles: true, data: "(" }));
+    await wrapper.vm.$nextTick();
+    await tick();
+
+    expect(dialogEl().textContent).toContain("无法执行：正则表达式无效");
+    expect(dialogButton("执行并替换")?.disabled).toBe(true);
     wrapper.unmount();
   });
 });
@@ -154,6 +179,66 @@ describe("RulesDialog 替换规则管理", () => {
     await tick();
 
     expect(store.rules).toHaveLength(0);
+    wrapper.unmount();
+  });
+
+  it("正则语法无效时拒绝保存规则", async () => {
+    const wrapper = mount(RulesDialog, { props: { open: true } });
+    await tick();
+
+    const setInput = (el: HTMLInputElement, v: string) => {
+      el.value = v;
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    const inputs = dialogInputs();
+    setInput(inputs[1], "(");
+    dialogButtons()
+      .find((button) => button.textContent?.trim() === "正则")!
+      .click();
+    await tick();
+    dialogButton("保存规则")!.click();
+
+    expect(useRulesStore().rules).toHaveLength(0);
+    wrapper.unmount();
+  });
+
+  it("导入规则需要确认后才覆盖现有规则", async () => {
+    const store = useRulesStore();
+    store.addRule({
+      id: "old",
+      name: "旧规则",
+      find: "a",
+      replace: "b",
+      isRegex: false,
+      matchCase: false,
+    });
+    const wrapper = mount(RulesDialog, { props: { open: true } });
+    await tick();
+
+    const fileInput = dialogEl().querySelector<HTMLInputElement>('input[type="file"]')!;
+    const file = new File(
+      [
+        JSON.stringify([
+          { id: "new", name: "新规则", find: "x", replace: "y", isRegex: false, matchCase: false },
+        ]),
+      ],
+      "rules.json",
+      { type: "application/json" },
+    );
+    Object.defineProperty(fileInput, "files", { configurable: true, value: [file] });
+    fileInput.dispatchEvent(new Event("change", { bubbles: true }));
+    await tick();
+    await tick();
+
+    expect(store.rules.map((rule) => rule.id)).toEqual(["old"]);
+    const confirm = [...document.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "覆盖导入",
+    );
+    expect(confirm).toBeDefined();
+    confirm!.click();
+    await tick();
+
+    expect(store.rules.map((rule) => rule.id)).toEqual(["new"]);
     wrapper.unmount();
   });
 });

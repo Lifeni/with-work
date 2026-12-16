@@ -64,7 +64,11 @@ watch(
   { immediate: true },
 );
 
-const output = computed(() => (props.tool ? props.tool.run(input.value, config.value) : ""));
+const runResult = computed(() => (props.tool ? props.tool.run(input.value, config.value) : null));
+const output = computed(() => (runResult.value?.ok ? runResult.value.text : ""));
+const outputError = computed(() =>
+  runResult.value && !runResult.value.ok ? runResult.value.error : null,
+);
 const delimiterInputProps = computed(() => ({
   ...DELIMITER_INPUT_PROPS,
   "aria-expanded": delimiterSelectOpen.value,
@@ -82,7 +86,9 @@ function execute() {
   const tool = props.tool;
   if (!tool) return;
   const res = applyTool(tool, (i) => tool.run(i, config.value));
-  if (res) toast(res.message);
+  if (!res) return;
+  toast(res.message);
+  if (!res.ok) return;
   emit("close");
 }
 </script>
@@ -178,16 +184,22 @@ function execute() {
         </div>
       </template>
       <div>
-        <p class="mb-1 text-[10px] text-muted-foreground">预览（仅显示前 300 字符）</p>
+        <p
+          class="mb-1 text-[10px]"
+          :class="outputError ? 'text-destructive' : 'text-muted-foreground'"
+        >
+          {{ outputError ? `无法执行：${outputError}` : "预览（仅显示前 300 字符）" }}
+        </p>
         <pre
           class="max-h-40 overflow-y-auto whitespace-pre-wrap break-all rounded-md border border-border bg-muted/40 p-2 text-xs"
-          >{{ output.slice(0, 300) || "（无结果）" }}</pre>
+          :class="outputError ? 'border-destructive/40 text-destructive' : ''"
+          >{{ outputError ?? (output.slice(0, 300) || "（无结果）") }}</pre>
       </div>
     </div>
 
     <template #footer>
       <Button variant="outline" size="sm" @click="emit('close')">取消</Button>
-      <Button size="sm" @click="execute">执行并替换</Button>
+      <Button size="sm" :disabled="Boolean(outputError)" @click="execute">执行并替换</Button>
     </template>
   </AppDialog>
 </template>

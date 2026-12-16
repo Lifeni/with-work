@@ -374,18 +374,29 @@ export async function waitForPersistenceIdle(): Promise<void> {
  * 清空 localStorage 镜像与 IndexedDB 状态。调用后本页写盘保持关闭，
  * 调用方应刷新页面重建模块状态。
  */
-export async function clearPersistedState(): Promise<void> {
+export async function clearPersistedState(): Promise<boolean> {
   disablePersist();
   await waitForPersistenceIdle();
+  const idbCleared = await clearPersistedValues();
+  if (!idbCleared) {
+    enablePersist();
+    return false;
+  }
   latestValues.clear();
+  let localStorageCleared = true;
   ALL_STORAGE_KEYS.forEach((key) => {
     try {
       localStorage.removeItem(key);
     } catch {
       // 清空失败也应继续清理 IndexedDB
+      localStorageCleared = false;
     }
   });
-  await clearPersistedValues();
+  if (!localStorageCleared) {
+    enablePersist();
+    return false;
+  }
+  return true;
 }
 
 /** 测试隔离：允许同一个测试文件反复模拟应用启动。 */

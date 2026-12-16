@@ -8,6 +8,8 @@ const nextId = () => `ws-${Date.now().toString(36)}-${(seq++).toString(36)}`;
 export const useWorkspaceStore = defineStore("workspace", () => {
   const workspaces = ref<Workspace[]>([]);
   const activeId = ref<string | null>(null);
+  /** 整体替换（备份导入）代次；编辑器据此销毁旧 Model 与撤销历史 */
+  const replaceGeneration = ref(0);
 
   function createWorkspace(name?: string): string {
     const id = nextId();
@@ -59,11 +61,13 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   function replaceAll(next: Workspace[]) {
     workspaces.value = next;
     activeId.value = next[0]?.id ?? null;
+    replaceGeneration.value++;
   }
 
   return {
     workspaces,
     activeId,
+    replaceGeneration,
     createWorkspace,
     deleteWorkspace,
     renameWorkspace,

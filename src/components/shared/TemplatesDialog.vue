@@ -2,6 +2,7 @@
 import { computed, ref, watch } from "vue";
 import { ArrowBigUpLine, ListNumbers, Pencil, Plus, Trash } from "@vicons/tabler";
 import ManagerDialogFrame from "@/components/shared/ManagerDialogFrame.vue";
+import ConfirmDialog from "@/components/shared/ConfirmDialog.vue";
 import Button from "@/components/ui/button.vue";
 import Input from "@/components/ui/input.vue";
 import Textarea from "@/components/ui/textarea.vue";
@@ -31,6 +32,7 @@ const group = ref("");
 const prefixMatch = ref(false);
 const editingId = ref<string | null>(null);
 const pendingDeleteId = ref<string | null>(null);
+const pendingImport = ref<SortTemplate[] | null>(null);
 const appliedEditId = ref<string | null>(null);
 
 const pendingDeleteName = computed(() => {
@@ -116,8 +118,7 @@ const onImportFile = (file: File) => {
       toast(res.error);
       return;
     }
-    templatesStore.replaceAll(res.templates);
-    toast(`已导入 ${res.templates.length} 个模板`);
+    pendingImport.value = res.templates;
   });
 };
 
@@ -224,4 +225,25 @@ function confirmDelete() {
       </div>
     </div>
   </ManagerDialogFrame>
+  <ConfirmDialog
+    :open="pendingImport !== null"
+    title="导入排序模板"
+    :description="
+      pendingImport
+        ? `将用导入的 ${pendingImport.length} 个模板覆盖当前 ${templatesStore.templates.length} 个模板，确定继续吗？`
+        : undefined
+    "
+    confirm-text="覆盖导入"
+    destructive
+    @confirm="
+      () => {
+        if (pendingImport) {
+          templatesStore.replaceAll(pendingImport);
+          toast(`已导入 ${pendingImport.length} 个排序模板`);
+        }
+        pendingImport = null;
+      }
+    "
+    @cancel="pendingImport = null"
+  />
 </template>

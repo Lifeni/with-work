@@ -15,4 +15,11 @@ describe("workspace store", () => {
     store.createWorkspace("   ");
     expect(store.workspaces[1]?.name).toBe("工作区 2");
   });
+
+  it("整体替换工作区时递增编辑器重置代次", () => {
+    const store = useWorkspaceStore();
+    const before = store.replaceGeneration;
+    store.replaceAll([{ id: "w1", name: "导入", left: "内容", right: "" }]);
+    expect(store.replaceGeneration).toBe(before + 1);
+  });
 });

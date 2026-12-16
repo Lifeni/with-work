@@ -183,16 +183,16 @@ export async function forgetRecentFile(id: string) {
   await deleteRecentFile(id);
 }
 
-export async function clearRecentFileHistory() {
+export async function clearRecentFileHistory(): Promise<boolean> {
   recentFiles.value = [];
   loaded = true;
   loadPromise = Promise.resolve();
-  await clearRecentFiles();
+  return clearRecentFiles();
 }
 
-export async function clearWorkspaceFileBindings() {
+export async function clearWorkspaceFileBindings(): Promise<boolean> {
   workspaceFileBindings.value = [];
-  await clearWorkspaceFiles();
+  return clearWorkspaceFiles();
 }
 
 /** 工作区删除后清理失联绑定，避免句柄长期占用 IndexedDB */
