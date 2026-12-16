@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from "vue";
-import * as monaco from "monaco-editor";
+import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 import {
   ArrowsLeftRight,
   ArrowsUpDown,
@@ -28,6 +28,7 @@ import { detectLanguage } from "@/lib/detect";
 import { setActiveEditor } from "@/lib/editorBridge";
 import { resolveEditorFontFamily } from "@/lib/editorFontFamily";
 import { hasDragType } from "@/lib/drag";
+import { usePointerResize } from "@/hooks/usePointerResize";
 import { readTextFile } from "@/lib/fileImport";
 import { extractUniqueDifferences } from "@/lib/extractDifferences";
 import { applyReplacementsResult } from "@/lib/replace";
@@ -527,28 +528,20 @@ function handleSplitKeydown(event: KeyboardEvent) {
   setEditorSplit(split.value + (event.key === "ArrowRight" ? step : -step));
 }
 
-function startSplitResize(e: PointerEvent) {
-  e.preventDefault();
-  const startX = e.clientX;
-  const startRatio = split.value;
-  const onMove = (ev: PointerEvent) => {
+let startRatio = 0;
+const splitResize = usePointerResize({
+  onStart: () => {
+    startRatio = split.value;
+  },
+  onMove: (dx) => {
     const rect = editorAreaRef.value?.getBoundingClientRect();
     if (!rect) return;
-    const ratio = startRatio + (ev.clientX - startX) / rect.width;
-    setEditorSplit(ratio);
-  };
-  const finish = () => {
-    window.removeEventListener("pointermove", onMove);
-    window.removeEventListener("pointerup", finish);
-    window.removeEventListener("pointercancel", finish);
-    window.removeEventListener("blur", finish);
-    document.body.style.userSelect = "";
-  };
-  document.body.style.userSelect = "none";
-  window.addEventListener("pointermove", onMove);
-  window.addEventListener("pointerup", finish);
-  window.addEventListener("pointercancel", finish);
-  window.addEventListener("blur", finish);
+    setEditorSplit(startRatio + dx / rect.width);
+  },
+});
+
+function startSplitResize(e: PointerEvent) {
+  splitResize.start(e);
 }
 
 /** 编辑器内容变化：写入 store（Model 变化事件，工作区切换/撤销重做同样触发） */

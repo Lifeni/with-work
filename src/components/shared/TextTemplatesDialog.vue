@@ -9,7 +9,7 @@ import Input from "@/components/ui/input.vue";
 import Textarea from "@/components/ui/textarea.vue";
 import { uid } from "@/lib/utils";
 import { exportTextTemplates, parseTextTemplates } from "@/lib/backup";
-import { readJsonTextFile } from "@/lib/fileImport";
+import { useJsonFileImport } from "@/hooks/useJsonFileImport";
 import { useTextTemplatesStore } from "@/stores/textTemplates";
 import { useToastStore } from "@/stores/toast";
 import type { TextTemplate } from "@/types";
@@ -100,20 +100,17 @@ const save = () => {
   toast("模板已保存");
 };
 
-const onImportFile = (file: File) => {
-  void readJsonTextFile(file).then((read) => {
-    if (!read.ok) {
-      toast(read.error);
-      return;
-    }
-    const res = parseTextTemplates(read.text);
-    if (!res.ok) {
-      toast(res.error);
-      return;
-    }
-    pendingImport.value = res.templates;
-  });
-};
+const importTextTemplatesFile = useJsonFileImport<TextTemplate[]>(
+  (raw) => {
+    const result = parseTextTemplates(raw);
+    return result.ok ? { ok: true, data: result.templates } : result;
+  },
+  (templates) => {
+    pendingImport.value = templates;
+  },
+);
+
+const onImportFile = (file: File) => void importTextTemplatesFile(file);
 
 function confirmDelete() {
   if (pendingDeleteId.value) templatesStore.removeTemplate(pendingDeleteId.value);

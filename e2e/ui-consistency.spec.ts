@@ -77,3 +77,42 @@ test("设置页在 360px 下卡片内容不会被横向裁切", async ({ page })
   expect(widths.settings).not.toBeNull();
   expect(widths.settings!.scroll).toBeLessThanOrEqual(widths.settings!.client + 1);
 });
+
+test("默认主题跟随系统彩色方案实时切换", async ({ page }) => {
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.goto("/");
+  await expect(page.locator('[data-ww-editor="left"] .monaco-editor')).toBeVisible({
+    timeout: 20_000,
+  });
+  await expect(page.locator("html")).toHaveClass(/dark/);
+
+  await page.emulateMedia({ colorScheme: "light" });
+  await expect(page.locator("html")).not.toHaveClass(/dark/);
+});
+
+test("320px 窄屏打开暂存区不产生横向溢出", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/");
+  await expect(page.locator('[data-ww-editor="left"] .monaco-editor')).toBeVisible({
+    timeout: 20_000,
+  });
+
+  await page.getByRole("button", { name: "展开暂存区" }).click();
+  const panel = page.locator("#ww-staging-panel");
+  await expect(panel).toBeVisible();
+
+  const metrics = await panel.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return {
+      left: rect.left,
+      right: rect.right,
+      width: rect.width,
+      viewport: window.innerWidth,
+      documentWidth: document.documentElement.scrollWidth,
+    };
+  });
+  expect(metrics.left).toBeGreaterThanOrEqual(0);
+  expect(metrics.right).toBeLessThanOrEqual(metrics.viewport);
+  expect(metrics.width).toBeLessThanOrEqual(metrics.viewport);
+  expect(metrics.documentWidth).toBeLessThanOrEqual(metrics.viewport);
+});

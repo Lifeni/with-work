@@ -18,7 +18,7 @@ import {
   parseTemplates,
 } from "@/lib/backup";
 import { cn } from "@/lib/utils";
-import { readJsonTextFile } from "@/lib/fileImport";
+import { useJsonFileImport } from "@/hooks/useJsonFileImport";
 import { useRulesStore } from "@/stores/rules";
 import { useTemplatesStore } from "@/stores/templates";
 import { useToastStore } from "@/stores/toast";
@@ -51,6 +51,37 @@ const pendingCollectionDescription = computed(() => {
   }
   return `将用导入的 ${pending.items.length} 个模板覆盖当前 ${useTemplatesStore().templates.length} 个模板，确定继续吗？`;
 });
+
+const importBackupFile = useJsonFileImport<BackupData>(
+  (raw) => {
+    const result = parseBackup(raw);
+    return result.ok ? { ok: true, data: result.data } : result;
+  },
+  (data) => {
+    pendingBackup.value = data;
+    confirmImport.value = true;
+  },
+);
+
+const importRulesFile = useJsonFileImport<ReplaceRule[]>(
+  (raw) => {
+    const result = parseRules(raw);
+    return result.ok ? { ok: true, data: result.rules } : result;
+  },
+  (rules) => {
+    pendingCollectionImport.value = { kind: "rules", items: rules };
+  },
+);
+
+const importTemplatesFile = useJsonFileImport<SortTemplate[]>(
+  (raw) => {
+    const result = parseTemplates(raw);
+    return result.ok ? { ok: true, data: result.templates } : result;
+  },
+  (templates) => {
+    pendingCollectionImport.value = { kind: "templates", items: templates };
+  },
+);
 
 /** 导出菜单项 */
 const exportMenuOptions = [
@@ -113,19 +144,7 @@ const onBackupFile = (e: Event) => {
   const file = input.files?.[0];
   input.value = "";
   if (!file) return;
-  void readJsonTextFile(file).then((read) => {
-    if (!read.ok) {
-      toast(read.error);
-      return;
-    }
-    const res = parseBackup(read.text);
-    if (!res.ok) {
-      toast(res.error);
-      return;
-    }
-    pendingBackup.value = res.data;
-    confirmImport.value = true;
-  });
+  void importBackupFile(file);
 };
 
 const onRulesFile = (e: Event) => {
@@ -133,18 +152,7 @@ const onRulesFile = (e: Event) => {
   const file = input.files?.[0];
   input.value = "";
   if (!file) return;
-  void readJsonTextFile(file).then((read) => {
-    if (!read.ok) {
-      toast(read.error);
-      return;
-    }
-    const res = parseRules(read.text);
-    if (!res.ok) {
-      toast(res.error);
-      return;
-    }
-    pendingCollectionImport.value = { kind: "rules", items: res.rules };
-  });
+  void importRulesFile(file);
 };
 
 const onTemplatesFile = (e: Event) => {
@@ -152,18 +160,7 @@ const onTemplatesFile = (e: Event) => {
   const file = input.files?.[0];
   input.value = "";
   if (!file) return;
-  void readJsonTextFile(file).then((read) => {
-    if (!read.ok) {
-      toast(read.error);
-      return;
-    }
-    const res = parseTemplates(read.text);
-    if (!res.ok) {
-      toast(res.error);
-      return;
-    }
-    pendingCollectionImport.value = { kind: "templates", items: res.templates };
-  });
+  void importTemplatesFile(file);
 };
 
 async function handleClearAll() {

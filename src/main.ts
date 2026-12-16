@@ -26,11 +26,9 @@ async function bootstrap() {
   }
   initPwaInstall();
 
-  // 先把 IndexedDB 主存储中的最新数据回填到同步镜像，再创建 store。
-  // 这样现有 Pinia 插件无需改成异步，也不会在首屏短暂显示旧数据。
-  await hydratePersistence();
-  // 预载最近文件句柄，保证启动后直接 Ctrl+S 也能判断原文件绑定
-  await loadRecentFiles();
+  // 并行恢复持久化数据与最近文件句柄；index.html 已先绘制静态加载壳，
+  // 即使 IndexedDB 被阻塞也不会让页面一直空白。
+  await Promise.all([hydratePersistence(), loadRecentFiles()]);
 
   // Pinia：先挂载持久化插件并激活，再执行种子数据注入（seedDefaultData 内部会访问 store）
   const pinia = createPinia();

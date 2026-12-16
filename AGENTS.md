@@ -55,7 +55,7 @@ with-work/
 │   ├── views/                # 功能视图（editor/ 编辑器与工具面板、settings/ 外观/关于/数据/存储卡片）
 │   ├── stores/               # Pinia stores（workspace/staging/rules/templates/textTemplates/settings/ui/status/toast，自动持久化）
 │   ├── tools/                # 全局工具注册表（文本处理工具，新增工具只需追加一条）
-│   ├── hooks/                # 自定义 composables（useDebounce、useCardDrag）
+│   ├── hooks/                # 自定义 composables（useDebounce、useCardDrag、useJsonFileImport、usePointerResize）
 │   ├── lib/                  # 纯函数与桥接（split/join/sort/replace/extractDifferences/backup/defaultData/transfer/fileImport/fileAccess/fileWorkspace/recentFiles/persistenceDb/storageInfo/multiTab/pwaUpdateService/workspaceModels/workspaceMigration/settingsMigration/detect/editorFontFamily/theme/monaco/applyTool/editorBridge/storageKeys/drag/utils）
 │   ├── test/                 # 测试基础设施（mockMonaco、mockEditor、resetStores、setup）
 │   ├── types/                # 全局类型定义
@@ -89,7 +89,7 @@ with-work/
 - **全局工具**：`src/tools/registry.ts` 注册表 + 悬浮工具栏入口（跟随聚焦编辑器显示于其底部）；工具按「行处理 / 文本转换 / 分割与规则」分类，支持默认隐藏与用户自定义显隐；工具是纯函数（输入文本 → 输出文本），作用于聚焦编辑器（选区优先，无选区时处理全文），编辑器内可 Ctrl+Z 撤销；新增工具只需在注册表追加一条并标注分类。
 - **PWA 更新提示**：`components/shared/PwaUpdatePrompt.vue` 负责注册 Service Worker 与右下角提示；`lib/pwaUpdate.ts` 统一处理更新检查、等待中的 worker、更新前落盘和刷新；`lib/pwaUpdateService.ts` 把控制器提供给设置页，手动检查发现等待版本时会重新唤起右下角提示。测试环境不注册。`lib/pwaInstall.ts` 捕获安装提示并在设置页提供「安装应用」入口，状态栏在离线时显示提示。
 - **多标签页提示**：`lib/multiTab.ts` 用 BroadcastChannel 做心跳，状态栏提示其他标签页数量，避免多个标签同时编辑时后写覆盖；不做自动状态合并。
-- **测试**：Vitest + @vue/test-utils（jsdom）覆盖组件与纯函数；Playwright（`e2e/`）覆盖真实 Monaco、Ctrl+K 命令面板、Ctrl+F 查找聚焦、文件拖入、剪贴板、刷新恢复、右栏写回和设置页窄屏/按钮间距。测试模式通过 vite alias 将 `monaco-editor` 替换为 `src/test/mockMonaco.ts`（构建不受影响）；编辑器组件用 `src/test/stubs.ts` 的 `monacoEditorStub` 代替（`vi.mock` 时参考 `src/App.test.ts`）。改动画布组件后跑 `pnpm test`，浏览器交互再跑 `pnpm test:e2e`。**本地与 CI 跑测试都需要 Node `^22.22.2 || ^24.15.0 || >=26.0.0`**（jsdom 30 的 engines 要求，Node 20 下 vitest 无法启动 worker；推荐版本见 `.nvmrc`，CI 用 Node 24）。
+- **测试**：Vitest + @vue/test-utils（jsdom）覆盖组件与纯函数；Playwright（`e2e/`）覆盖真实 Monaco、Ctrl+K 命令面板、Ctrl+F 查找聚焦、文件拖入、剪贴板、刷新恢复、右栏写回和设置页窄屏/按钮间距。测试模式通过 vite alias 将 `monaco-editor` 核心入口替换为 `src/test/mockMonaco.ts`（构建不受影响）；编辑器组件用 `src/test/stubs.ts` 的 `monacoEditorStub` 代替（`vi.mock` 时参考 `src/App.test.ts`）。改动画布组件后跑 `pnpm test`，浏览器交互再跑 `pnpm test:e2e`。**本地与 CI 跑测试都需要 Node `^22.22.2 || ^24.15.0 || >=26.0.0`**（jsdom 31 的 engines 要求；推荐版本见 `.nvmrc`，CI 用 Node 24）。
 - **CI**：`.github/workflows/ci.yml` **只在推 tag 时**依次执行 `pnpm format:check`、`pnpm lint`、`pnpm test`、`pnpm build`（push main / PR 不跑）；本地提交前跑同样四项。
 - **内置数据**：`lib/defaultData.ts` 维护内置替换规则与排序模板（增量注入：新内置项对老用户可见，删除不复活，下架项自动移除）；`main.ts` 启动时调用 `seedDefaultData()`。
 
@@ -100,7 +100,7 @@ with-work/
 - 样式用 Tailwind 原子类；语义色使用主题变量（`bg-background`、`text-muted-foreground` 等），不要硬编码颜色。
 - 新环境变量使用 `VITE_` 前缀并补充到 `.env.example`，不得提交真实密钥。
 - 修改 Monaco 相关代码时注意：当前使用 0.52.x。0.53+ 的 worker 导入路径和语言服务 worker
-  产物需要单独迁移与验证（见分支 `codex/monaco-upgrade-eval`），不要把升级与业务改动混在一起。
+  产物需要单独迁移与验证，不要把升级与业务改动混在一起。
 
 ## Git 约定
 

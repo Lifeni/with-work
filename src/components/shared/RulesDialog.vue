@@ -8,8 +8,8 @@ import Input from "@/components/ui/input.vue";
 import Toggle from "@/components/ui/toggle.vue";
 import { uid } from "@/lib/utils";
 import { exportRules, parseRules } from "@/lib/backup";
-import { readJsonTextFile } from "@/lib/fileImport";
 import { validateReplacePattern } from "@/lib/replace";
+import { useJsonFileImport } from "@/hooks/useJsonFileImport";
 import { useRulesStore } from "@/stores/rules";
 import { useToastStore } from "@/stores/toast";
 import type { ReplaceRule } from "@/types";
@@ -124,20 +124,17 @@ const save = () => {
   toast("规则已保存");
 };
 
-const onImportFile = (file: File) => {
-  void readJsonTextFile(file).then((read) => {
-    if (!read.ok) {
-      toast(read.error);
-      return;
-    }
-    const res = parseRules(read.text);
-    if (!res.ok) {
-      toast(res.error);
-      return;
-    }
-    pendingImport.value = res.rules;
-  });
-};
+const importRulesFile = useJsonFileImport<ReplaceRule[]>(
+  (raw) => {
+    const result = parseRules(raw);
+    return result.ok ? { ok: true, data: result.rules } : result;
+  },
+  (rules) => {
+    pendingImport.value = rules;
+  },
+);
+
+const onImportFile = (file: File) => void importRulesFile(file);
 
 function confirmDelete() {
   if (pendingDeleteId.value) rulesStore.removeRule(pendingDeleteId.value);

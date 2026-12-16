@@ -17,7 +17,7 @@ import { useRulesStore } from "@/stores/rules";
 import { useStagingStore } from "@/stores/staging";
 import { useToastStore } from "@/stores/toast";
 import type { BackupData, ReplaceRule } from "@/types";
-import { readJsonTextFile } from "@/lib/fileImport";
+import { useJsonFileImport } from "@/hooks/useJsonFileImport";
 
 const ACTION_BUTTON_CLASS = "h-7 w-full text-xs";
 
@@ -34,24 +34,33 @@ const clearingAll = ref(false);
 const backupRef = ref<HTMLInputElement | null>(null);
 const rulesRef = ref<HTMLInputElement | null>(null);
 
+const importBackupFile = useJsonFileImport<BackupData>(
+  (raw) => {
+    const result = parseBackup(raw);
+    return result.ok ? { ok: true, data: result.data } : result;
+  },
+  (data) => {
+    pendingBackup.value = data;
+    confirmImport.value = true;
+  },
+);
+
+const importRulesFile = useJsonFileImport<ReplaceRule[]>(
+  (raw) => {
+    const result = parseRules(raw);
+    return result.ok ? { ok: true, data: result.rules } : result;
+  },
+  (rules) => {
+    pendingRules.value = rules;
+  },
+);
+
 const onBackupFile = (e: Event) => {
   const input = e.target as HTMLInputElement;
   const file = input.files?.[0];
   input.value = "";
   if (!file) return;
-  void readJsonTextFile(file).then((read) => {
-    if (!read.ok) {
-      toast(read.error);
-      return;
-    }
-    const res = parseBackup(read.text);
-    if (!res.ok) {
-      toast(res.error);
-      return;
-    }
-    pendingBackup.value = res.data;
-    confirmImport.value = true;
-  });
+  void importBackupFile(file);
 };
 
 const onRulesFile = (e: Event) => {
@@ -59,18 +68,7 @@ const onRulesFile = (e: Event) => {
   const file = input.files?.[0];
   input.value = "";
   if (!file) return;
-  void readJsonTextFile(file).then((read) => {
-    if (!read.ok) {
-      toast(read.error);
-      return;
-    }
-    const res = parseRules(read.text);
-    if (!res.ok) {
-      toast(res.error);
-      return;
-    }
-    pendingRules.value = res.rules;
-  });
+  void importRulesFile(file);
 };
 
 function clearStaging() {

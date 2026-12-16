@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { markRaw, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import * as monaco from "monaco-editor";
+import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 
 /** 对比弹窗内的只读双栏 Diff 编辑器（不影响下方两个常驻编辑器） */
 

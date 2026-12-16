@@ -13,6 +13,7 @@ import StagingEntries from "@/components/shared/staging/StagingEntries.vue";
 import StagingTemplatePanel from "@/components/shared/staging/StagingTemplatePanel.vue";
 import Textarea from "@/components/ui/textarea.vue";
 import { cn } from "@/lib/utils";
+import { usePointerResize } from "@/hooks/usePointerResize";
 import {
   MAX_STAGING_WIDTH,
   MAX_TEMPLATE_HEIGHT,
@@ -33,7 +34,6 @@ const stagingWidth = ref(settingsStore.stagingWidth ?? 320);
 const templateHeight = ref(settingsStore.stagingTemplateHeight ?? 240);
 const panelRef = ref<HTMLDivElement | null>(null);
 const outerRef = ref<HTMLDivElement | null>(null);
-let resizing = false;
 
 const draft = ref("");
 const confirmClear = ref(false);
@@ -70,8 +70,8 @@ const RESIZE_HEIGHT_MARK = "data-resize-height";
 function onDocResizeDown(event: Event) {
   const target = event.target as HTMLElement | null;
   if (!target?.closest) return;
-  if (target.closest(`[${RESIZE_WIDTH_MARK}]`)) startResize(event as MouseEvent);
-  else if (target.closest(`[${RESIZE_HEIGHT_MARK}]`)) startTemplateResize(event as MouseEvent);
+  if (target.closest(`[${RESIZE_WIDTH_MARK}]`)) widthResize.start(event as MouseEvent);
+  else if (target.closest(`[${RESIZE_HEIGHT_MARK}]`)) heightResize.start(event as MouseEvent);
 }
 
 onMounted(() => {
@@ -94,10 +94,11 @@ function applyStagingWidth(width: number) {
   stagingWidth.value = next;
   settingsStore.setStagingWidth(next);
   if (outerRef.value) {
-    outerRef.value.style.width = `${next}px`;
-    outerRef.value.style.minWidth = `${next}px`;
-    outerRef.value.style.maxWidth = `${next}px`;
-    outerRef.value.style.flexBasis = `${next}px`;
+    const width = `min(${next}px, 100vw)`;
+    outerRef.value.style.width = width;
+    outerRef.value.style.minWidth = width;
+    outerRef.value.style.maxWidth = "100vw";
+    outerRef.value.style.flexBasis = width;
   }
 }
 
@@ -108,29 +109,13 @@ function handleStagingWidthKeydown(event: KeyboardEvent) {
   applyStagingWidth(stagingWidth.value + (event.key === "ArrowRight" ? step : -step));
 }
 
-function startResize(event: MouseEvent) {
-  if (resizing) return;
-  resizing = true;
-  event.preventDefault();
-  const startX = event.clientX;
-  const startWidth = stagingWidth.value;
-  const onMove = (moveEvent: MouseEvent) => {
-    applyStagingWidth(startWidth + (moveEvent.clientX - startX));
-  };
-  const finish = () => {
-    resizing = false;
-    window.removeEventListener("pointermove", onMove);
-    window.removeEventListener("pointerup", finish);
-    window.removeEventListener("pointercancel", finish);
-    window.removeEventListener("blur", finish);
-    document.body.style.userSelect = "";
-  };
-  document.body.style.userSelect = "none";
-  window.addEventListener("pointermove", onMove);
-  window.addEventListener("pointerup", finish);
-  window.addEventListener("pointercancel", finish);
-  window.addEventListener("blur", finish);
-}
+let startWidth = 0;
+const widthResize = usePointerResize({
+  onStart: () => {
+    startWidth = stagingWidth.value;
+  },
+  onMove: (dx) => applyStagingWidth(startWidth + dx),
+});
 
 async function pasteFromClipboard() {
   try {
@@ -161,29 +146,13 @@ function handleTemplateHeightKeydown(event: KeyboardEvent) {
   applyTemplateHeight(templateHeight.value + (event.key === "ArrowUp" ? step : -step));
 }
 
-function startTemplateResize(event: MouseEvent) {
-  if (resizing) return;
-  resizing = true;
-  event.preventDefault();
-  const startY = event.clientY;
-  const startHeight = templateHeight.value;
-  const onMove = (moveEvent: MouseEvent) => {
-    applyTemplateHeight(startHeight + (startY - moveEvent.clientY));
-  };
-  const finish = () => {
-    resizing = false;
-    window.removeEventListener("pointermove", onMove);
-    window.removeEventListener("pointerup", finish);
-    window.removeEventListener("pointercancel", finish);
-    window.removeEventListener("blur", finish);
-    document.body.style.userSelect = "";
-  };
-  document.body.style.userSelect = "none";
-  window.addEventListener("pointermove", onMove);
-  window.addEventListener("pointerup", finish);
-  window.addEventListener("pointercancel", finish);
-  window.addEventListener("blur", finish);
-}
+let startHeight = 0;
+const heightResize = usePointerResize({
+  onStart: () => {
+    startHeight = templateHeight.value;
+  },
+  onMove: (_dx, dy) => applyTemplateHeight(startHeight - dy),
+});
 </script>
 
 <template>

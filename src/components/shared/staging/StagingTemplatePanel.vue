@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, ref } from "vue";
+import { computed, nextTick, ref } from "vue";
 import { FileText, ListNumbers, Pencil, Replace, Settings, Trash } from "@vicons/tabler";
 import Button from "@/components/ui/button.vue";
 import ConfirmDialog from "@/components/shared/ConfirmDialog.vue";
@@ -43,6 +43,20 @@ const editTextTemplateId = ref<string | null>(null);
 const editSortTemplateId = ref<string | null>(null);
 const editRuleId = ref<string | null>(null);
 const pendingDelete = ref<PendingDelete | null>(null);
+
+function groupByLabel<T extends { group?: string }>(items: T[]) {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = item.group ?? "未分组";
+    const list = groups.get(key);
+    if (list) list.push(item);
+    else groups.set(key, [item]);
+  }
+  return [...groups].map(([group, entries]) => ({ group, entries }));
+}
+
+const textTemplateGroups = computed(() => groupByLabel(textTemplatesStore.templates));
+const sortTemplateGroups = computed(() => groupByLabel(templatesStore.templates));
 
 function handleTemplateTabKeydown(event: KeyboardEvent, index: number) {
   const tabs = Array.from(
@@ -279,20 +293,11 @@ function handleDrop(event: DragEvent) {
           >
             暂无文本模板<br />点击右上角管理按钮创建<br />（一段可复用文本，可拖入编辑器）
           </p>
-          <div
-            v-for="group in [
-              ...new Set(
-                textTemplatesStore.templates.map((template) => template.group ?? '未分组'),
-              ),
-            ]"
-            :key="group"
-          >
-            <p class="mb-1 text-[10px] font-medium text-muted-foreground">{{ group }}</p>
+          <div v-for="section in textTemplateGroups" :key="section.group">
+            <p class="mb-1 text-[10px] font-medium text-muted-foreground">{{ section.group }}</p>
             <div class="space-y-1.5">
               <div
-                v-for="template in textTemplatesStore.templates.filter(
-                  (candidate) => (candidate.group ?? '未分组') === group,
-                )"
+                v-for="template in section.entries"
                 :key="template.id"
                 title="拖拽到编辑器可快速插入，双击可编辑"
                 @dblclick="editTextTemplate(template.id)"
@@ -354,18 +359,11 @@ function handleDrop(event: DragEvent) {
           >
             暂无排序模板<br />点击右上角管理按钮创建<br />（提供顺序列表，用于自定义排序）
           </p>
-          <div
-            v-for="group in [
-              ...new Set(templatesStore.templates.map((template) => template.group ?? '未分组')),
-            ]"
-            :key="group"
-          >
-            <p class="mb-1 text-[10px] font-medium text-muted-foreground">{{ group }}</p>
+          <div v-for="section in sortTemplateGroups" :key="section.group">
+            <p class="mb-1 text-[10px] font-medium text-muted-foreground">{{ section.group }}</p>
             <div class="space-y-1.5">
               <div
-                v-for="template in templatesStore.templates.filter(
-                  (candidate) => (candidate.group ?? '未分组') === group,
-                )"
+                v-for="template in section.entries"
                 :key="template.id"
                 title="拖拽到编辑器可快速插入，双击可编辑"
                 @dblclick="editSortTemplate(template.id)"

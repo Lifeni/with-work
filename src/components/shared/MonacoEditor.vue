@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import "@/lib/monaco";
 import { markRaw, onBeforeUnmount, onMounted, ref, watch } from "vue";
-import * as monaco from "monaco-editor";
+import * as monaco from "monaco-editor/esm/vs/editor/editor.api";
 
 /**
  * Monaco 编辑器封装：接受外部工作区 Model（由 workspaceModels 缓存管理），

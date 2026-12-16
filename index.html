@@ -9,7 +9,23 @@
     <title>一点微小的工作</title>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div
+        role="status"
+        aria-live="polite"
+        style="
+          display: grid;
+          min-height: 100vh;
+          place-items: center;
+          color: #6b7280;
+          font:
+            13px/1.5 system-ui,
+            sans-serif;
+        "
+      >
+        正在加载工作台…
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
