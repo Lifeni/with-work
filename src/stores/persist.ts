@@ -9,6 +9,8 @@ import {
 } from "@/lib/persistenceDb";
 import { migrateWorkspaceState } from "@/lib/workspaceMigration";
 import { normalizeSettings } from "@/lib/settingsMigration";
+import { normalizeRandomState } from "@/lib/randomState";
+import { normalizeScheduleState } from "@/lib/scheduleState";
 import { useToastStore } from "@/stores/toast";
 
 /**
@@ -183,6 +185,8 @@ interface Registration {
 const STATE_MIGRATORS: Record<string, (state: Record<string, unknown>) => Record<string, unknown>> =
   {
     workspace: (state) => migrateWorkspaceState(state),
+    random: (state) => ({ ...normalizeRandomState(state) }),
+    schedule: (state) => ({ ...normalizeScheduleState(state) }),
     settings: (state) => ({ ...normalizeSettings(state) }),
   };
 

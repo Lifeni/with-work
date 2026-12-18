@@ -1,5 +1,80 @@
 import { expect, test, type Page } from "@playwright/test";
 
+async function editorContrastFailures(page: Page) {
+  return page.evaluate(() => {
+    const root = getComputedStyle(document.documentElement);
+    const read = (name: string) => root.getPropertyValue(name).trim();
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 1;
+    const context = canvas.getContext("2d", { willReadFrequently: true })!;
+    const paint = (color: string, background?: string) => {
+      context.clearRect(0, 0, 1, 1);
+      if (background) {
+        context.fillStyle = background;
+        context.fillRect(0, 0, 1, 1);
+      }
+      context.fillStyle = color;
+      context.fillRect(0, 0, 1, 1);
+      return Array.from(context.getImageData(0, 0, 1, 1).data);
+    };
+    const rgb = (color: string, background?: string) => paint(color, background).slice(0, 3);
+    const luminance = ([red, green, blue]: number[]) => {
+      const channels = [red, green, blue].map((value) => {
+        const normalized = value / 255;
+        return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+    };
+    const contrast = (first: number[], second: number[]) => {
+      const lighter = Math.max(luminance(first), luminance(second));
+      const darker = Math.min(luminance(first), luminance(second));
+      return (lighter + 0.05) / (darker + 0.05);
+    };
+    const failures: Array<{ state: string; token: string; ratio: number }> = [];
+    const base = read("--editor-background");
+    const states = [
+      ["普通", "--editor-background"],
+      ["当前行", "--editor-active-line"],
+      ["选区", "--editor-selection"],
+      ["查找匹配", "--find-match"],
+      ["当前匹配", "--find-current"],
+    ] as const;
+    const tokens = [
+      ["正文", "--editor-foreground"],
+      ["keyword", "--syntax-keyword"],
+      ["string", "--syntax-string"],
+      ["literal", "--syntax-literal"],
+      ["comment", "--syntax-comment"],
+      ["function", "--syntax-function"],
+      ["type", "--syntax-type"],
+      ["property", "--syntax-property"],
+      ["tag", "--syntax-tag"],
+      ["heading", "--syntax-heading"],
+      ["link", "--syntax-link"],
+      ["punctuation", "--syntax-punctuation"],
+    ] as const;
+
+    for (const [state, backgroundVariable] of states) {
+      const backgroundValue = read(backgroundVariable);
+      if (!backgroundValue) {
+        failures.push({ state, token: backgroundVariable, ratio: 0 });
+        continue;
+      }
+      const background = rgb(backgroundValue, base);
+      for (const [token, tokenVariable] of tokens) {
+        const tokenValue = read(tokenVariable);
+        if (!tokenValue) {
+          failures.push({ state, token: tokenVariable, ratio: 0 });
+          continue;
+        }
+        const ratio = contrast(rgb(tokenValue, backgroundValue), background);
+        if (ratio < 4.5) failures.push({ state, token, ratio: Number(ratio.toFixed(2)) });
+      }
+    }
+    return failures;
+  });
+}
+
 async function openSettings(page: Page) {
   await page.goto("/");
   await expect(page.locator('[data-ww-editor="left"] .cm-editor')).toBeVisible({
@@ -81,13 +156,80 @@ test("设置页在 360px 下卡片内容不会被横向裁切", async ({ page })
 test("默认主题跟随系统彩色方案实时切换", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "dark" });
   await page.goto("/");
-  await expect(page.locator('[data-ww-editor="left"] .cm-editor')).toBeVisible({
+  const editor = page.locator('[data-ww-editor="left"] .cm-editor');
+  await expect(editor).toBeVisible({
     timeout: 20_000,
   });
   await expect(page.locator("html")).toHaveClass(/dark/);
+  const darkStyles = await editor.evaluate((element) => {
+    const gutter = element.querySelector<HTMLElement>(".cm-gutters")!;
+    const content = element.querySelector<HTMLElement>(".cm-content")!;
+    const toRgb = (value: string) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = value;
+      context.fillRect(0, 0, 1, 1);
+      const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+      return `rgb(${red}, ${green}, ${blue})`;
+    };
+    return {
+      background: toRgb(getComputedStyle(element).backgroundColor),
+      foreground: toRgb(getComputedStyle(element).color),
+      gutterFontSize: getComputedStyle(gutter).fontSize,
+      gutterBorderWidth: getComputedStyle(gutter).borderRightWidth,
+      contentFontSize: getComputedStyle(content).fontSize,
+    };
+  });
+  expect(darkStyles.background).toBe("rgb(30, 30, 30)");
+  expect(darkStyles.foreground).toBe("rgb(212, 212, 212)");
+  expect(darkStyles.gutterFontSize).toBe("12px");
+  expect(darkStyles.gutterBorderWidth).toBe("0px");
+  expect(darkStyles.contentFontSize).toBe("14px");
+  expect(await editorContrastFailures(page)).toEqual([]);
 
   await page.emulateMedia({ colorScheme: "light" });
   await expect(page.locator("html")).not.toHaveClass(/dark/);
+  await expect
+    .poll(() =>
+      editor.evaluate((element) => {
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 1;
+        const context = canvas.getContext("2d")!;
+        context.fillStyle = getComputedStyle(element).backgroundColor;
+        context.fillRect(0, 0, 1, 1);
+        const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+        return `rgb(${red}, ${green}, ${blue})`;
+      }),
+    )
+    .toBe("rgb(255, 255, 255)");
+  await expect.poll(() => editorContrastFailures(page)).toEqual([]);
+});
+
+test("编辑器行号字号随正文缩放且不超过正文", async ({ page }) => {
+  await openSettings(page);
+  const input = page.getByLabel("编辑器字号");
+  const cases: Array<[number, number]> = [
+    [10, 10],
+    [11, 10],
+    [12, 10],
+    [13, 11],
+    [14, 12],
+    [24, 20],
+  ];
+
+  for (const [fontSize, gutterFontSize] of cases) {
+    await input.fill(String(fontSize));
+    await input.press("Tab");
+    await expect
+      .poll(() =>
+        page.locator('[data-ww-editor="left"] .cm-editor').evaluate((element) => ({
+          content: getComputedStyle(element).fontSize,
+          gutter: getComputedStyle(element.querySelector<HTMLElement>(".cm-gutters")!).fontSize,
+        })),
+      )
+      .toEqual({ content: `${fontSize}px`, gutter: `${gutterFontSize}px` });
+  }
 });
 
 test("320px 窄屏打开暂存区不产生横向溢出", async ({ page }) => {

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { nextTick } from "vue";
+import { createMemoryHistory, createRouter } from "vue-router";
 import CommandPalette from "@/components/shared/CommandPalette.vue";
 import { resetStores } from "@/test/resetStores";
 import { useUiStore } from "@/stores/ui";
@@ -11,6 +12,43 @@ import { createMockEditor } from "@/test/mockEditor";
 beforeEach(() => {
   resetStores();
 });
+
+async function mountPalette(path = "/editor") {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      {
+        path: "/editor",
+        component: { template: "<div />" },
+        meta: { appId: "text", appName: "文字处理" },
+      },
+      {
+        path: "/random",
+        component: { template: "<div />" },
+        redirect: "/random/wheel",
+        meta: { appId: "random", appName: "随机工具" },
+        children: [
+          { path: "wheel", component: { template: "<div />" }, meta: { toolName: "随机转盘" } },
+          { path: "numbers", component: { template: "<div />" }, meta: { toolName: "随机数字" } },
+          { path: "pick", component: { template: "<div />" }, meta: { toolName: "随机抽签" } },
+          { path: "shuffle", component: { template: "<div />" }, meta: { toolName: "洗牌分组" } },
+        ],
+      },
+      {
+        path: "/schedule",
+        component: { template: "<div />" },
+        meta: { appId: "schedule", appName: "日程任务", mainLabel: "日程任务" },
+      },
+    ],
+  });
+  await router.push(path);
+  await router.isReady();
+  const wrapper = mount(CommandPalette, {
+    attachTo: document.body,
+    global: { plugins: [router] },
+  });
+  return { wrapper, router };
+}
 
 async function paletteInput() {
   await vi.waitFor(() => {
@@ -27,7 +65,7 @@ async function typeQuery(input: HTMLInputElement, value: string) {
 
 describe("CommandPalette", () => {
   it("Ctrl+K 打开命令面板并自动聚焦搜索框", async () => {
-    const wrapper = mount(CommandPalette, { attachTo: document.body });
+    const { wrapper } = await mountPalette();
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }));
     await flushPromises();
 
@@ -40,7 +78,7 @@ describe("CommandPalette", () => {
   });
 
   it("非拉丁键盘布局下按物理键位 K 仍可打开命令面板", async () => {
-    const wrapper = mount(CommandPalette, { attachTo: document.body });
+    const { wrapper } = await mountPalette();
     window.dispatchEvent(
       new KeyboardEvent("keydown", { key: "л", code: "KeyK", ctrlKey: true, cancelable: true }),
     );
@@ -50,8 +88,42 @@ describe("CommandPalette", () => {
     wrapper.unmount();
   });
 
+  it("非拉丁键盘布局下按物理键位 P 仍可打开命令面板", async () => {
+    const { wrapper } = await mountPalette();
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "З",
+        code: "KeyP",
+        ctrlKey: true,
+        shiftKey: true,
+        cancelable: true,
+      }),
+    );
+    await flushPromises();
+
+    expect(useUiStore().commandPaletteOpen).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("Ctrl+Shift+P 可作为命令面板快捷键别名", async () => {
+    const { wrapper } = await mountPalette();
+    window.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "P",
+        code: "KeyP",
+        ctrlKey: true,
+        shiftKey: true,
+        cancelable: true,
+      }),
+    );
+    await flushPromises();
+
+    expect(useUiStore().commandPaletteOpen).toBe(true);
+    wrapper.unmount();
+  });
+
   it("目标元素阻止冒泡时仍能从捕获阶段打开命令面板", async () => {
-    const wrapper = mount(CommandPalette, { attachTo: document.body });
+    const { wrapper } = await mountPalette();
     const target = document.createElement("textarea");
     document.body.appendChild(target);
     target.addEventListener("keydown", (event) => event.stopPropagation());
@@ -71,7 +143,7 @@ describe("CommandPalette", () => {
   });
 
   it("Ctrl+Shift+K 保留编辑器删除行快捷键，不打开命令面板", async () => {
-    const wrapper = mount(CommandPalette, { attachTo: document.body });
+    const { wrapper } = await mountPalette();
     const event = new KeyboardEvent("keydown", {
       key: "K",
       ctrlKey: true,
@@ -88,7 +160,7 @@ describe("CommandPalette", () => {
   });
 
   it("搜索并执行新建工作区命令", async () => {
-    const wrapper = mount(CommandPalette, { attachTo: document.body });
+    const { wrapper } = await mountPalette();
     useUiStore().setCommandPaletteOpen(true);
     const input = await paletteInput();
     await typeQuery(input, "新建");
@@ -106,7 +178,7 @@ describe("CommandPalette", () => {
     const id = workspace.createWorkspace();
     workspace.setLeft(id, "b\na");
 
-    const wrapper = mount(CommandPalette, { attachTo: document.body });
+    const { wrapper } = await mountPalette();
     useUiStore().setCommandPaletteOpen(true);
     const input = await paletteInput();
     await typeQuery(input, "升序");
@@ -130,7 +202,7 @@ describe("CommandPalette", () => {
     const restoreSpy = vi.spyOn(trigger, "focus");
     trigger.focus();
 
-    const wrapper = mount(CommandPalette, { attachTo: document.body });
+    const { wrapper } = await mountPalette();
     useUiStore().setCommandPaletteOpen(true);
     const input = await paletteInput();
     await typeQuery(input, "升序");
@@ -144,6 +216,34 @@ describe("CommandPalette", () => {
     );
 
     setActiveEditor(null);
+    wrapper.unmount();
+  });
+
+  it("随机工具路由下提供随机工具命令并过滤文字工作区命令", async () => {
+    const { wrapper, router } = await mountPalette("/random/wheel");
+    useUiStore().setCommandPaletteOpen(true);
+    const input = await paletteInput();
+
+    await typeQuery(input, "新建");
+    expect(document.body.textContent).toContain("没有匹配的命令");
+
+    await typeQuery(input, "随机抽签");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.fullPath).toBe("/random/pick");
+    });
+    wrapper.unmount();
+  });
+
+  it("命令面板可切换到日程任务应用", async () => {
+    const { wrapper, router } = await mountPalette("/editor");
+    useUiStore().setCommandPaletteOpen(true);
+    const input = await paletteInput();
+    await typeQuery(input, "日程任务");
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    await vi.waitFor(() => {
+      expect(router.currentRoute.value.fullPath).toBe("/schedule");
+    });
     wrapper.unmount();
   });
 });

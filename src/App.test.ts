@@ -2,7 +2,9 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { flushPromises, mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import { NConfigProvider } from "naive-ui";
+import { createMemoryHistory } from "vue-router";
 import App from "@/App.vue";
+import { createWorkbenchRouter } from "@/router";
 import { resetStores } from "@/test/resetStores";
 import { useWorkspaceStore } from "@/stores/workspace";
 
@@ -20,12 +22,22 @@ beforeEach(() => {
   resetStores();
 });
 
-const tick = () => new Promise((r) => setTimeout(r, 20));
+async function mountApp(path = "/") {
+  const router = createWorkbenchRouter(createMemoryHistory());
+  await router.push(path);
+  await router.isReady();
+  const wrapper = mount(App, {
+    attachTo: document.body,
+    global: { plugins: [router] },
+  });
+  await flushPromises();
+  await nextTick();
+  return { wrapper, router };
+}
 
 describe("App 整体布局", () => {
   it("渲染导航栏、标题栏、编辑器与暂存区", async () => {
-    const wrapper = mount(App, { attachTo: document.body });
-    await nextTick();
+    const { wrapper } = await mountApp();
     await flushPromises();
 
     expect(wrapper.text()).toContain("一点微小的工作");
@@ -42,27 +54,25 @@ describe("App 整体布局", () => {
   }, 15_000);
 
   it("没有工作区时自动创建一个", async () => {
-    const wrapper = mount(App, { attachTo: document.body });
-    await nextTick();
+    const { wrapper } = await mountApp();
     expect(useWorkspaceStore().workspaces.length).toBeGreaterThanOrEqual(1);
     wrapper.unmount();
   });
 
-  it("提供页面主标题和跳到编辑器的键盘捷径", async () => {
-    const wrapper = mount(App, { attachTo: document.body });
-    await tick();
+  it("提供页面主标题和跳到工作区的键盘捷径", async () => {
+    const { wrapper } = await mountApp();
 
     expect(wrapper.get("h1").text()).toBe("一点微小的工作");
-    expect(wrapper.get('a[href="#ww-editor-main"]').text()).toBe("跳到编辑器");
-    expect(wrapper.get("main").attributes("id")).toBe("ww-editor-main");
+    expect(wrapper.get('a[href="#ww-app-main"]').text()).toBe("跳到工作区");
+    expect(wrapper.get("main").attributes("id")).toBe("ww-app-main");
+    expect(wrapper.get("main").attributes("aria-label")).toBe("文字处理工作区");
     wrapper.unmount();
   });
 
   it("点击设置按钮打开设置弹窗", async () => {
-    const wrapper = mount(App, { attachTo: document.body });
-    await tick();
+    const { wrapper } = await mountApp();
     await wrapper.get('[aria-label="设置"]').trigger("click");
-    await tick();
+    await nextTick();
 
     const dialog = document.querySelector(".ww-dialog-content");
     expect(dialog?.textContent).toContain("设置");
@@ -71,17 +81,22 @@ describe("App 整体布局", () => {
   });
 
   it("顶部新建工作区按钮创建第二个工作区", async () => {
-    const wrapper = mount(App, { attachTo: document.body });
-    await tick();
+    const { wrapper, router } = await mountApp();
+    const store = useWorkspaceStore();
+    const firstId = store.activeId;
     await wrapper.get('[aria-label="新建工作区"]').trigger("click");
+    await flushPromises();
     await nextTick();
-    expect(useWorkspaceStore().workspaces).toHaveLength(2);
+    const secondId = store.activeId;
+
+    expect(store.workspaces).toHaveLength(2);
+    expect(secondId).not.toBe(firstId);
+    expect(router.currentRoute.value.fullPath).toBe(`/editor/${secondId}`);
     wrapper.unmount();
   });
 
   it("左右复制按钮使用可区分的方向名称", async () => {
-    const wrapper = mount(App, { attachTo: document.body });
-    await tick();
+    const { wrapper } = await mountApp();
 
     expect(wrapper.find('[aria-label="复制左编辑器到右编辑器"]').exists()).toBe(true);
     expect(wrapper.find('[aria-label="复制右编辑器到左编辑器"]').exists()).toBe(true);
@@ -90,8 +105,7 @@ describe("App 整体布局", () => {
   });
 
   it("统一输入、选择和下拉菜单的控件字号与弹层样式", async () => {
-    const wrapper = mount(App, { attachTo: document.body });
-    await nextTick();
+    const { wrapper } = await mountApp();
 
     expect(wrapper.findComponent(NConfigProvider).props("themeOverrides")).toMatchObject({
       Input: {
@@ -131,13 +145,47 @@ describe("App 整体布局", () => {
 
 describe("App 底部状态栏", () => {
   it("显示当前工作区名称，并以非打断式状态播报自动保存", async () => {
-    const wrapper = mount(App, { attachTo: document.body });
-    await tick();
+    const { wrapper } = await mountApp();
     expect(wrapper.text()).toContain("工作区 1");
     expect(wrapper.text()).toContain("已自动保存");
     const saveStatus = wrapper.get("footer [role='status']");
     expect(saveStatus.attributes("aria-live")).toBe("polite");
     expect(saveStatus.text()).toContain("已自动保存");
+    wrapper.unmount();
+  });
+});
+
+describe("工作台路由", () => {
+  it("默认进入文字处理应用并同步工作区 ID、页面标题与当前应用入口", async () => {
+    const { wrapper, router } = await mountApp();
+    const workspaceId = useWorkspaceStore().activeId;
+
+    expect(workspaceId).toBeTruthy();
+    expect(router.currentRoute.value.name).toBe("text");
+    expect(router.currentRoute.value.fullPath).toBe(`/editor/${workspaceId}`);
+    expect(document.title).toBe("文字处理 · 一点微小的工作");
+    expect(wrapper.get('a[aria-label="文字处理"]').attributes("aria-current")).toBe("page");
+    wrapper.unmount();
+  });
+
+  it("切换到已有工作区时同步 URL，并从 URL 恢复当前工作区", async () => {
+    const { wrapper, router } = await mountApp();
+    const store = useWorkspaceStore();
+    const firstId = store.activeId!;
+    const secondId = store.createWorkspace("第二工作区");
+    await flushPromises();
+    await nextTick();
+    expect(router.currentRoute.value.fullPath).toBe(`/editor/${secondId}`);
+
+    await router.push(`/editor/${firstId}`);
+    await flushPromises();
+    await nextTick();
+    expect(store.activeId).toBe(firstId);
+
+    await router.push(`/editor/${secondId}`);
+    await flushPromises();
+    await nextTick();
+    expect(store.activeId).toBe(secondId);
     wrapper.unmount();
   });
 });

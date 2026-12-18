@@ -32,6 +32,25 @@ describe("表单控件可访问名称", () => {
     textarea.unmount();
   });
 
+  it("原生日期与时间输入不叠加 Naive 默认占位层", () => {
+    for (const type of ["date", "time", "datetime-local", "month", "week"]) {
+      const wrapper = mount(Input, {
+        attrs: { type, "aria-label": "原生时间控件" },
+      });
+      expect(wrapper.findComponent(NInput).props("placeholder")).toBe("");
+      expect(wrapper.find(".n-input__placeholder").exists()).toBe(false);
+      expect(wrapper.get("input").attributes("type")).toBe(type);
+      wrapper.unmount();
+    }
+
+    const textInput = mount(Input, {
+      attrs: { "aria-label": "普通输入", placeholder: "搜索" },
+    });
+    expect(textInput.findComponent(NInput).props("placeholder")).toBe("搜索");
+    expect(textInput.get(".n-input__placeholder").text()).toBe("搜索");
+    textInput.unmount();
+  });
+
   it("受控 Input 输入后发出 update:modelValue 事件", async () => {
     const wrapper = mount(Input, {
       props: { modelValue: "" },

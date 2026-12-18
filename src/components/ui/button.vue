@@ -10,6 +10,7 @@ defineOptions({ inheritAttrs: false });
  * - 尺寸映射：default→medium、sm→small、lg→large；图标按钮使用固定宽高的圆角矩形。
  * - title 转为 aria-label；图标按钮使用 Naive tooltip，带文字按钮保留原生 title。
  * - 激活态使用 ww-active 类（通过 CSS 变量覆盖 Naive 按钮色，避免被库样式覆盖）。
+ * - Naive 注入的无层 `.n-button` 样式优先于 Tailwind 工具层；传布局类需用 `!` 前缀（如 `!mt-4 !w-full`）。
  */
 
 const props = withDefaults(

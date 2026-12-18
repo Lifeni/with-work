@@ -2,6 +2,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, onUnmounted, ref, watch } from "vue";
 import type { Component } from "vue";
 import { Download, FileText, Folder, Plus, Search, Settings, Unlink, X } from "@vicons/tabler";
+import { useRoute, useRouter } from "vue-router";
+import { RANDOM_TOOLS } from "@/apps/random/tools";
 import { applyTool } from "@/lib/applyTool";
 import { exportBackup } from "@/lib/backup";
 import { openRecentInNewWorkspace } from "@/lib/fileWorkspace";
@@ -15,6 +17,7 @@ import { useToastStore } from "@/stores/toast";
 import { useUiStore } from "@/stores/ui";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { tools } from "@/tools/registry";
+import { WORKBENCH_APPS } from "@/workbench/apps";
 
 interface PaletteItem {
   id: string;
@@ -28,13 +31,15 @@ interface PaletteItem {
 const uiStore = useUiStore();
 const wsStore = useWorkspaceStore();
 const toast = useToastStore().push;
+const route = useRoute();
+const router = useRouter();
 const query = ref("");
 const selected = ref(0);
 const searchRef = ref<HTMLInputElement | null>(null);
 const dialogRef = ref<HTMLDivElement | null>(null);
 let previousFocus: HTMLElement | null = null;
 
-const actionItems: PaletteItem[] = [
+const textActionItems: PaletteItem[] = [
   {
     id: "action-new-workspace",
     label: "新建工作区",
@@ -70,6 +75,9 @@ const actionItems: PaletteItem[] = [
     icon: Download,
     run: () => window.dispatchEvent(new CustomEvent("ww-save-text-file-as")),
   },
+];
+
+const commonActionItems: PaletteItem[] = [
   {
     id: "action-settings",
     label: "打开设置",
@@ -101,6 +109,43 @@ const toolItems = computed<PaletteItem[]>(() =>
         toast(result?.message ?? "没有可处理的工作区");
       },
     })),
+);
+
+const currentAppId = computed(() => route.meta.appId ?? "text");
+const isTextApp = computed(() => currentAppId.value === "text");
+
+async function navigateFromPalette(target: string) {
+  await router.push(target);
+  await nextTick();
+  if (!document.activeElement || document.activeElement === document.body) {
+    document.getElementById("ww-app-main")?.focus({ preventScroll: true });
+  }
+}
+
+const appSwitchItems = computed<PaletteItem[]>(() =>
+  WORKBENCH_APPS.filter((app) => app.id !== currentAppId.value).map((app) => ({
+    id: `app-${app.id}`,
+    label: `转到${app.name}`,
+    description: app.description,
+    group: "应用",
+    icon: app.icon,
+    run: () => {
+      void navigateFromPalette(app.entryPath);
+    },
+  })),
+);
+
+const randomToolItems = computed<PaletteItem[]>(() =>
+  RANDOM_TOOLS.map((tool) => ({
+    id: `random-${tool.id}`,
+    label: tool.name,
+    description: tool.description,
+    group: "随机工具",
+    icon: tool.icon,
+    run: () => {
+      void navigateFromPalette(tool.path);
+    },
+  })),
 );
 
 const workspaceItems = computed<PaletteItem[]>(() =>
@@ -148,11 +193,18 @@ const bindingActionItems = computed<PaletteItem[]>(() => {
 });
 
 const allItems = computed(() => [
-  ...actionItems,
-  ...toolItems.value,
-  ...recentFileItems.value,
-  ...bindingActionItems.value,
-  ...workspaceItems.value,
+  ...(isTextApp.value ? textActionItems : []),
+  ...commonActionItems,
+  ...appSwitchItems.value,
+  ...randomToolItems.value,
+  ...(isTextApp.value
+    ? [
+        ...toolItems.value,
+        ...recentFileItems.value,
+        ...bindingActionItems.value,
+        ...workspaceItems.value,
+      ]
+    : []),
 ]);
 
 const filteredItems = computed(() => {
@@ -256,8 +308,14 @@ function onDialogKeydown(event: KeyboardEvent) {
 }
 
 function onGlobalKeydown(event: KeyboardEvent) {
-  const isK = event.code ? event.code === "KeyK" : event.key.toLowerCase() === "k";
-  if ((event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && isK) {
+  const key = event.key.toLowerCase();
+  const isK = event.code ? event.code === "KeyK" : key === "k";
+  const isP = event.code ? event.code === "KeyP" : key === "p";
+  if (
+    (event.ctrlKey || event.metaKey) &&
+    !event.altKey &&
+    ((!event.shiftKey && isK) || (event.shiftKey && isP))
+  ) {
     event.preventDefault();
     event.stopPropagation();
     uiStore.setCommandPaletteOpen(!uiStore.commandPaletteOpen);
@@ -289,7 +347,7 @@ onUnmounted(() => window.removeEventListener("keydown", onGlobalKeydown, true));
         <div class="flex items-center justify-between gap-3">
           <div>
             <h2 id="ww-command-title" class="m-0 text-sm font-semibold">命令面板</h2>
-            <p class="m-0 mt-0.5 text-xs text-muted-foreground">搜索工具、工作区或操作</p>
+            <p class="m-0 mt-0.5 text-xs text-muted-foreground">搜索工具、应用或操作</p>
           </div>
           <button
             type="button"
@@ -310,7 +368,7 @@ onUnmounted(() => window.removeEventListener("keydown", onGlobalKeydown, true));
             aria-controls="ww-command-list"
             :aria-expanded="filteredItems.length > 0"
             :aria-activedescendant="filteredItems.length > 0 ? `ww-command-${selected}` : undefined"
-            placeholder="搜索工具、工作区或操作…"
+            placeholder="搜索工具、应用或操作…"
             class="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
             @keydown="onSearchKeydown"
           />

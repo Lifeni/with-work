@@ -18,7 +18,11 @@ import { useStagingStore } from "@/stores/staging";
 import { useTemplatesStore } from "@/stores/templates";
 import { useTextTemplatesStore } from "@/stores/textTemplates";
 import { useWorkspaceStore } from "@/stores/workspace";
+import { useRandomStore } from "@/stores/random";
+import { useScheduleStore } from "@/stores/schedule";
 import { workspaceFileBindings } from "@/lib/recentFiles";
+import { createDefaultRandomState } from "@/lib/randomState";
+import { createDefaultScheduleState } from "@/lib/scheduleState";
 
 // 每个用例前重置所有 store，避免 persist 恢复的旧状态串扰
 beforeEach(() => {
@@ -28,6 +32,8 @@ beforeEach(() => {
   useRulesStore().replaceAll([]);
   useTemplatesStore().replaceAll([]);
   useTextTemplatesStore().replaceAll([]);
+  useRandomStore().replaceAll(createDefaultRandomState());
+  useScheduleStore().replaceAll(createDefaultScheduleState());
 });
 
 const BASE_BACKUP = {
@@ -81,11 +87,22 @@ describe("parseBackup", () => {
     }
   });
 
-  it("接受最新 v5 备份", () => {
-    const d = { ...BASE_BACKUP, version: 5, templates: [], textTemplates: [] };
+  it("接受最新 v7 备份并兼容 v6 备份", () => {
+    const latest = { ...BASE_BACKUP, version: 7, templates: [], textTemplates: [] };
+    const latestResult = parseBackup(JSON.stringify(latest));
+    expect(latestResult.ok).toBe(true);
+    if (latestResult.ok) expect(latestResult.data.version).toBe(7);
+
+    const legacy = { ...BASE_BACKUP, version: 6, templates: [], textTemplates: [] };
+    const legacyResult = parseBackup(JSON.stringify(legacy));
+    expect(legacyResult.ok).toBe(true);
+    if (legacyResult.ok) expect(legacyResult.data.version).toBe(6);
+  });
+
+  it("拒绝未来版本备份", () => {
+    const d = { ...BASE_BACKUP, version: 8, templates: [], textTemplates: [] };
     const r = parseBackup(JSON.stringify(d));
-    expect(r.ok).toBe(true);
-    if (r.ok) expect(r.data.version).toBe(5);
+    expect(r.ok).toBe(false);
   });
 
   it("非 with-work 文件被拒绝", () => {
@@ -104,7 +121,7 @@ describe("parseBackup", () => {
 });
 
 describe("collectBackup", () => {
-  it("收集全部数据且版本为 5", () => {
+  it("收集全部数据且版本为 7", () => {
     useWorkspaceStore().createWorkspace();
     useStagingStore().add("hello");
     useRulesStore().addRule({
@@ -120,7 +137,7 @@ describe("collectBackup", () => {
 
     const d = collectBackup();
     expect(d.app).toBe("with-work");
-    expect(d.version).toBe(5);
+    expect(d.version).toBe(7);
     expect(d.workspaces).toHaveLength(1);
     expect(d.workspaces[0].name).toBe("工作区 1");
     expect(d.staging).toHaveLength(1);
@@ -129,6 +146,8 @@ describe("collectBackup", () => {
     expect(d.rules[0].name).toBe("规则");
     expect(d.templates).toHaveLength(1);
     expect(d.textTemplates).toHaveLength(1);
+    expect(d.random?.numberMax).toBe(100);
+    expect(d.schedule).toEqual({ events: [], tasks: [] });
     expect(d.settings).toHaveProperty("theme");
     expect(d.exportedAt).toBeTruthy();
   });
@@ -146,6 +165,60 @@ describe("collectBackup", () => {
     await applyBackup(d);
     expect(useSettingsStore().hiddenEditorToolbarItems).toEqual(["replace-rules", "sort-manage"]);
     expect(useSettingsStore().hiddenTextToolIds).toEqual(["lines-dedupe", "text-upper"]);
+  });
+
+  it("备份并恢复随机工具设置与历史", async () => {
+    const randomStore = useRandomStore();
+    randomStore.setWheelOptions(["甲", "乙"]);
+    randomStore.numberMax = 88;
+    randomStore.addHistory("numbers", "生成：88");
+
+    const backup = collectBackup();
+    expect(backup.version).toBe(7);
+    expect(backup.random?.wheelOptions).toEqual(["甲", "乙"]);
+
+    randomStore.replaceAll(createDefaultRandomState());
+    await applyBackup(backup);
+    expect(useRandomStore().wheelOptions).toEqual(["甲", "乙"]);
+    expect(useRandomStore().numberMax).toBe(88);
+    expect(useRandomStore().history[0]?.summary).toBe("生成：88");
+  });
+
+  it("备份并恢复日程与任务", async () => {
+    const scheduleStore = useScheduleStore();
+    scheduleStore.addEvent({
+      title: "项目周会",
+      date: "2026-12-18",
+      startTime: "09:30",
+      endTime: "10:30",
+      note: "会议室 A",
+    });
+    scheduleStore.addTask({
+      title: "整理周报",
+      dueDate: "2026-12-19",
+      priority: "high",
+    });
+
+    const backup = collectBackup();
+    expect(backup.version).toBe(7);
+    expect(backup.schedule?.events[0]?.title).toBe("项目周会");
+    expect(backup.schedule?.tasks[0]?.priority).toBe("high");
+
+    scheduleStore.replaceAll(createDefaultScheduleState());
+    await applyBackup(backup);
+    expect(useScheduleStore().events[0]).toMatchObject({
+      title: "项目周会",
+      date: "2026-12-18",
+      startTime: "09:30",
+      endTime: "10:30",
+      note: "会议室 A",
+    });
+    expect(useScheduleStore().tasks[0]).toMatchObject({
+      title: "整理周报",
+      dueDate: "2026-12-19",
+      priority: "high",
+      completed: false,
+    });
   });
 
   it("diff 反映当前激活工作区的左右内容", () => {
@@ -180,6 +253,8 @@ describe("collectBackup", () => {
     expect(r.data.rules).toEqual([]);
     expect(r.data.templates).toEqual([]);
     expect(r.data.textTemplates).toEqual([]);
+    expect(r.data.random?.numberMax).toBe(100);
+    expect(r.data.schedule).toEqual({ events: [], tasks: [] });
     // 设置会逐字段补齐为完整默认值（theme 缺失时跟随系统，而不是被强制浅色）
     expect(r.data.settings.theme).toBe("system");
     expect(r.data.settings.fontSize).toBe(14);

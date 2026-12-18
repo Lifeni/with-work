@@ -2,8 +2,25 @@ import { ref } from "vue";
 import { defineStore } from "pinia";
 import type { Workspace } from "@/types";
 
-let seq = 0;
-const nextId = () => `ws-${Date.now().toString(36)}-${(seq++).toString(36)}`;
+const WORKSPACE_ID_BYTES = 6;
+const WORKSPACE_ID_HEX_LENGTH = WORKSPACE_ID_BYTES * 2;
+const WORKSPACE_ID_MODULO = 1n << BigInt(WORKSPACE_ID_HEX_LENGTH * 4);
+
+function randomHex(): string {
+  const bytes = new Uint8Array(WORKSPACE_ID_BYTES);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function nextId(existing: readonly Workspace[]): string {
+  let candidate = randomHex();
+  for (;;) {
+    if (!existing.some((workspace) => workspace.id === candidate)) return candidate;
+    candidate = ((BigInt(`0x${candidate}`) + 1n) % WORKSPACE_ID_MODULO)
+      .toString(16)
+      .padStart(WORKSPACE_ID_HEX_LENGTH, "0");
+  }
+}
 
 export const useWorkspaceStore = defineStore("workspace", () => {
   const workspaces = ref<Workspace[]>([]);
@@ -24,7 +41,7 @@ export const useWorkspaceStore = defineStore("workspace", () => {
   }
 
   function createWorkspace(name?: string): string {
-    const id = nextId();
+    const id = nextId(workspaces.value);
     const ws: Workspace = {
       id,
       name: name?.trim() || nextDefaultName(),

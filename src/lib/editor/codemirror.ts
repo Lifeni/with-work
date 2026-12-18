@@ -8,18 +8,19 @@ import {
   type Text,
 } from "@codemirror/state";
 import {
-  Decoration,
+  Direction,
   EditorView,
+  RectangleMarker,
   crosshairCursor,
   drawSelection,
   dropCursor,
-  highlightActiveLine,
   highlightActiveLineGutter,
   highlightSpecialChars,
   keymap,
+  layer,
   lineNumbers,
   rectangularSelection,
-  type DecorationSet,
+  type Command,
   type ViewUpdate,
 } from "@codemirror/view";
 import {
@@ -69,18 +70,31 @@ const languageCompartment = new Compartment();
 const themeCompartment = new Compartment();
 const optionsCompartment = new Compartment();
 
-const setSearchDecorations = StateEffect.define<DecorationSet>();
+interface SearchHighlightRange {
+  from: number;
+  to: number;
+  className: string;
+}
 
-const searchDecorationField = StateField.define<DecorationSet>({
-  create: () => Decoration.none,
-  update(decorations, transaction) {
-    let next = decorations.map(transaction.changes);
+const setSearchDecorations = StateEffect.define<readonly SearchHighlightRange[]>();
+
+const searchDecorationField = StateField.define<readonly SearchHighlightRange[]>({
+  create: () => [],
+  update(ranges, transaction) {
+    let next = transaction.docChanged
+      ? ranges
+          .map((range) => ({
+            ...range,
+            from: transaction.changes.mapPos(range.from, 1),
+            to: transaction.changes.mapPos(range.to, -1),
+          }))
+          .filter((range) => range.to > range.from)
+      : ranges;
     for (const effect of transaction.effects) {
       if (effect.is(setSearchDecorations)) next = effect.value;
     }
     return next;
   },
-  provide: (field) => EditorView.decorations.from(field),
 });
 
 const highlightStyle = HighlightStyle.define([
@@ -101,8 +115,8 @@ const baseTheme = EditorView.theme({
   "&": {
     height: "100%",
     width: "100%",
-    backgroundColor: "var(--background)",
-    color: "var(--foreground)",
+    backgroundColor: "var(--editor-background)",
+    color: "var(--editor-foreground)",
   },
   "&.cm-focused": { outline: "none" },
   ".cm-scroller": {
@@ -110,37 +124,174 @@ const baseTheme = EditorView.theme({
     lineHeight: "1.6",
   },
   ".cm-content": {
-    caretColor: "var(--foreground)",
-    padding: "10px 0",
+    caretColor: "var(--editor-foreground)",
+    padding: "12px 0",
   },
-  ".cm-line": { padding: "0 8px" },
+  ".cm-line": { padding: "0 10px" },
   ".cm-gutters": {
-    backgroundColor: "var(--background)",
-    color: "var(--muted-foreground)",
+    backgroundColor: "var(--editor-gutter-background)",
+    color: "var(--editor-gutter-foreground)",
     border: "0 solid var(--border)",
   },
-  ".cm-gutters.cm-gutters-before": { borderRightWidth: "1px" },
-  ".cm-activeLine": {
-    backgroundColor: "color-mix(in oklab, var(--accent) 45%, transparent)",
+  ".cm-gutters.cm-gutters-before": { borderRightWidth: "0px" },
+  ".cm-gutters .cm-lineNumbers .cm-gutterElement": {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "flex-end",
+    minWidth: "3.3em",
+    padding: "0 9px 0 10px",
+    lineHeight: "1",
   },
   ".cm-activeLineGutter": {
-    backgroundColor: "var(--accent)",
-    color: "var(--accent-foreground)",
+    backgroundColor: "var(--editor-active-line)",
+    color: "var(--editor-gutter-active-foreground)",
   },
   ".cm-selectionBackground": {
-    backgroundColor: "color-mix(in oklab, var(--primary) 28%, transparent)",
+    backgroundColor: "var(--editor-selection)",
   },
   "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground": {
-    backgroundColor: "color-mix(in oklab, var(--primary) 28%, transparent)",
+    backgroundColor: "var(--editor-selection)",
   },
-  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--foreground)" },
+  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--editor-foreground)" },
+  ".cm-ww-activeLineLayer": { pointerEvents: "none" },
+  ".cm-ww-findLayer": { pointerEvents: "none" },
+  ".cm-ww-findCurrentLayer": { pointerEvents: "none" },
 });
+
+const searchHighlightLayer = layer({
+  above: false,
+  class: "cm-ww-findLayer",
+  markers(view) {
+    const markers: RectangleMarker[] = [];
+    for (const decoration of view.state.field(searchDecorationField)) {
+      markers.push(
+        ...RectangleMarker.forRange(
+          view,
+          decoration.className,
+          CMSelection.range(decoration.from, decoration.to),
+        ),
+      );
+    }
+    return markers;
+  },
+  update(update) {
+    return (
+      update.docChanged ||
+      update.viewportChanged ||
+      update.startState.field(searchDecorationField) !== update.state.field(searchDecorationField)
+    );
+  },
+});
+
+const activeLineBackgroundLayer = layer({
+  above: false,
+  class: "cm-ww-activeLineLayer",
+  markers(view) {
+    const lineStarts = new Set<number>();
+    for (const range of view.state.selection.ranges) {
+      lineStarts.add(view.state.doc.lineAt(range.head).from);
+    }
+    const scrollRect = view.scrollDOM.getBoundingClientRect();
+    const baseLeft =
+      (view.textDirection === Direction.LTR
+        ? scrollRect.left
+        : scrollRect.right - view.scrollDOM.clientWidth * view.scaleX) -
+      view.scrollDOM.scrollLeft * view.scaleX;
+    const baseTop = scrollRect.top - view.scrollDOM.scrollTop * view.scaleY;
+    const contentRect = view.contentDOM.getBoundingClientRect();
+    const left = contentRect.left - baseLeft;
+    const width = contentRect.width;
+    const markers: RectangleMarker[] = [];
+    for (const lineStart of lineStarts) {
+      const line = view.state.doc.lineAt(lineStart);
+      const block = view.lineBlockAt(line.from);
+      markers.push(
+        new RectangleMarker(
+          "ww-active-line-bg",
+          left,
+          view.documentTop + block.top - baseTop,
+          width,
+          block.height,
+        ),
+      );
+    }
+    return markers;
+  },
+  update(update) {
+    return update.docChanged || update.selectionSet || update.viewportChanged;
+  },
+});
+
+const searchCurrentRingLayer = layer({
+  above: true,
+  class: "cm-ww-findCurrentLayer",
+  markers(view) {
+    const markers: RectangleMarker[] = [];
+    for (const decoration of view.state.field(searchDecorationField)) {
+      if (decoration.className !== "ww-find-current") continue;
+      markers.push(
+        ...RectangleMarker.forRange(
+          view,
+          "ww-find-current-ring",
+          CMSelection.range(decoration.from, decoration.to),
+        ),
+      );
+    }
+    return markers;
+  },
+  update(update) {
+    return (
+      update.docChanged ||
+      update.viewportChanged ||
+      update.startState.field(searchDecorationField) !== update.state.field(searchDecorationField)
+    );
+  },
+});
+
+const selectAllOccurrences: Command = (view) => {
+  if (view.state.selection.ranges.every((range) => range.empty)) {
+    if (!selectNextOccurrence(view)) return false;
+  }
+  return selectSelectionMatches(view);
+};
+
+const insertBlankLineAbove: Command = (target) => {
+  const { state, dispatch } = target;
+  if (state.readOnly) return false;
+  const lineStarts = new Set<number>();
+  const changes: Array<{ from: number; insert: string }> = [];
+  for (const range of state.selection.ranges) {
+    const line = state.doc.lineAt(range.from);
+    if (lineStarts.has(line.from)) continue;
+    lineStarts.add(line.from);
+    changes.push({ from: line.from, insert: state.lineBreak });
+  }
+  const changeSet = state.changes(changes);
+  const selection = CMSelection.create(
+    state.selection.ranges.map((range) => {
+      const line = state.doc.lineAt(range.from);
+      return CMSelection.cursor(changeSet.mapPos(line.from, -1));
+    }),
+    state.selection.mainIndex,
+  );
+  dispatch(
+    state.update({
+      changes: changeSet,
+      selection,
+      scrollIntoView: true,
+      userEvent: "input",
+    }),
+  );
+  return true;
+};
 
 const multiCursorKeymap = [
   { key: "Mod-d", run: selectNextOccurrence },
   { key: "Mod-Shift-l", run: selectSelectionMatches },
+  { key: "Mod-F2", run: selectAllOccurrences },
 ];
 const redoKeymap = [{ key: "Mod-Shift-z", run: redo, preventDefault: true }];
+const lineEditingKeymap = [{ key: "Mod-Shift-Enter", run: insertBlankLineAbove }];
 
 const adapterByView = new WeakMap<EditorView, CodeMirrorEditorAdapter>();
 
@@ -183,12 +334,13 @@ function languageExtension(languageId: string): Extension {
 
 function optionsExtension(options: EditorOptions = {}): Extension {
   const fontSize = options.fontSize ?? 14;
+  const gutterFontSize = Math.min(fontSize, Math.max(10, Math.round(fontSize * 0.85)));
   const fontFamily = options.fontFamily ?? "ui-monospace, SFMono-Regular, Consolas, monospace";
   return [
     EditorView.theme({
       "&": { fontSize: `${fontSize}px`, fontFamily },
       ".cm-scroller": { fontFamily },
-      ".cm-gutters": { fontFamily },
+      ".cm-gutters": { fontFamily, fontSize: `${gutterFontSize}px` },
       ".cm-content": { fontFamily },
     }),
     ...(options.wordWrap === false ? [] : [EditorView.lineWrapping]),
@@ -209,13 +361,16 @@ function createBaseState(text: string, languageId = "plaintext"): EditorState {
     extensions: [
       lineNumbers(),
       highlightActiveLineGutter(),
-      highlightActiveLine(),
       highlightSpecialChars(),
       history(),
       drawSelection(),
+      searchHighlightLayer,
+      activeLineBackgroundLayer,
+      searchCurrentRingLayer,
       dropCursor(),
       EditorState.allowMultipleSelections.of(true),
       rectangularSelection(),
+      EditorView.clickAddsSelectionRange.of((event) => event.altKey),
       crosshairCursor(),
       syntaxHighlighting(highlightStyle),
       indentUnit.of("    "),
@@ -229,6 +384,7 @@ function createBaseState(text: string, languageId = "plaintext"): EditorState {
       keymap.of([
         ...multiCursorKeymap,
         ...redoKeymap,
+        ...lineEditingKeymap,
         indentWithTab,
         ...defaultKeymap,
         ...historyKeymap,
@@ -249,9 +405,9 @@ export function createDiffEditorExtensions(
   return [
     lineNumbers(),
     highlightActiveLineGutter(),
-    highlightActiveLine(),
     highlightSpecialChars(),
     drawSelection(),
+    activeLineBackgroundLayer,
     syntaxHighlighting(highlightStyle),
     indentUnit.of("    "),
     EditorState.tabSize.of(4),
@@ -546,9 +702,9 @@ export class CodeMirrorEditorAdapter implements EditorInstance {
     if (next === this.currentDocument) return;
     if (this.currentDocument) {
       this.currentDocument.captureState(this.view.state);
-      if (this.view.state.field(searchDecorationField, false) !== Decoration.none) {
+      if ((this.view.state.field(searchDecorationField, false)?.length ?? 0) > 0) {
         this.currentDocument.captureState(
-          this.view.state.update({ effects: setSearchDecorations.of(Decoration.none) }).state,
+          this.view.state.update({ effects: setSearchDecorations.of([]) }).state,
         );
       }
       this.currentDocument.bindView(null);
@@ -621,19 +777,18 @@ export class CodeMirrorEditorAdapter implements EditorInstance {
         const ranges = decorations
           .map((decoration) => {
             const { from, to } = rangeToOffsets(this.view.state.doc, decoration.range);
-            if (from >= to) return null;
-            return Decoration.mark({
-              class: decoration.options?.className ?? "",
-            }).range(from, to);
+            const className = decoration.options?.className ?? "";
+            if (!className || from >= to) return null;
+            return { from, to, className };
           })
-          .filter((range): range is NonNullable<typeof range> => range !== null)
+          .filter((range): range is SearchHighlightRange => range !== null)
           .sort((a, b) => a.from - b.from || a.to - b.to);
         this.view.dispatch({
-          effects: setSearchDecorations.of(Decoration.set(ranges, true)),
+          effects: setSearchDecorations.of(ranges),
         });
       },
       clear: () => {
-        this.view.dispatch({ effects: setSearchDecorations.of(Decoration.none) });
+        this.view.dispatch({ effects: setSearchDecorations.of([]) });
       },
     };
   }

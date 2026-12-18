@@ -7,8 +7,54 @@ async function waitForEditor(page: Page) {
   });
 }
 
+async function altClickLineOffset(page: Page, offset: number) {
+  const point = await page
+    .locator('[data-ww-editor="left"] .cm-line')
+    .first()
+    .evaluate((element, position: number) => {
+      const textNode = element.firstChild;
+      if (!(textNode instanceof Text)) throw new Error("找不到编辑器文本节点");
+      const range = document.createRange();
+      range.setStart(textNode, position);
+      range.setEnd(textNode, position + 1);
+      const rect = range.getBoundingClientRect();
+      return { x: rect.left + 0.5, y: rect.top + rect.height / 2 };
+    }, offset);
+  await page.keyboard.down("Alt");
+  await page.mouse.click(point.x, point.y);
+  await page.keyboard.up("Alt");
+}
+
 test.beforeEach(async ({ page }) => {
   await waitForEditor(page);
+});
+
+test("工作区独立 ID 映射到 URL，并支持刷新与前进后退", async ({ page }) => {
+  const editor = page.locator('[data-ww-editor="left"] .cm-editor');
+  const firstUrl = page.url();
+  expect(firstUrl).toMatch(/\/editor\/[0-9a-f]{12}$/);
+
+  await page.getByRole("button", { name: "新建工作区" }).click();
+  const secondTab = page.getByRole("tab", { name: "工作区 2" });
+  await expect(secondTab).toHaveAttribute("aria-selected", "true");
+  await expect.poll(() => page.url()).not.toBe(firstUrl);
+  const secondUrl = page.url();
+  expect(secondUrl).toMatch(/\/editor\/[0-9a-f]{12}$/);
+
+  await page.reload();
+  await expect(editor).toBeVisible({ timeout: 20_000 });
+  await expect(secondTab).toHaveAttribute("aria-selected", "true");
+  expect(page.url()).toBe(secondUrl);
+
+  await page.getByRole("tab", { name: "工作区 1" }).click();
+  await expect.poll(() => page.url()).toBe(firstUrl);
+  await page.goBack();
+  await expect.poll(() => page.url()).toBe(secondUrl);
+  await expect(secondTab).toHaveAttribute("aria-selected", "true");
+
+  await page.getByRole("link", { name: "文字处理" }).click();
+  await expect.poll(() => page.url()).toBe(secondUrl);
+  await expect(secondTab).toHaveAttribute("aria-selected", "true");
 });
 
 test("CodeMirror 聚焦时 Ctrl+K 仍能打开命令面板", async ({ page }) => {
@@ -22,6 +68,16 @@ test("CodeMirror 聚焦时 Ctrl+K 仍能打开命令面板", async ({ page }) =>
   await expect(page.getByLabel("搜索命令")).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
+});
+
+test("CodeMirror 聚焦时 Ctrl+Shift+P 仍能打开命令面板", async ({ page }) => {
+  const editor = page.locator('[data-ww-editor="left"] .cm-editor');
+  await editor.click();
+  await page.keyboard.press("ControlOrMeta+Shift+P");
+
+  const dialog = page.getByRole("dialog", { name: "命令面板" });
+  await expect(dialog).toBeVisible();
+  await expect(page.getByLabel("搜索命令")).toBeFocused();
 });
 
 test("CodeMirror 聚焦时 Ctrl+F 聚焦查找输入框", async ({ page }) => {
@@ -370,6 +426,70 @@ test("查找高亮、替换当前与全部替换联动真实编辑器", async ({
   await expect(left.locator(".ww-find-match")).toHaveCount(0);
 });
 
+test("当前行与查找高亮位于选区下层，选区保持可见", async ({ page }) => {
+  const left = page.locator('[data-ww-editor="left"]');
+  await left.locator(".cm-editor").click();
+  await page.keyboard.insertText("alpha beta alpha");
+  await page.keyboard.press("ControlOrMeta+F");
+  await page.getByRole("textbox", { name: "查找文本" }).fill("alpha");
+  await expect(left.locator(".ww-find-current")).toHaveCount(1);
+  await expect(left.locator(".ww-find-current-ring")).toHaveCount(1);
+  await expect(left.locator(".ww-find-match")).toHaveCount(1);
+
+  await left.locator(".cm-editor").click();
+  await page.keyboard.press("ControlOrMeta+A");
+  await expect(left.locator(".cm-selectionBackground").first()).toBeVisible();
+  const layers = await left.locator(".cm-editor").evaluate((element) => {
+    const layerZ = (selector: string) => {
+      const node = element.querySelector<HTMLElement>(selector);
+      return node ? Number(getComputedStyle(node).zIndex) : null;
+    };
+    const backgroundColor = (selector: string) => {
+      const node = element.querySelector<HTMLElement>(selector);
+      return node ? getComputedStyle(node).backgroundColor : "";
+    };
+    const ring = element.querySelector<HTMLElement>(".ww-find-current-ring");
+    const lineBox = element.querySelector<HTMLElement>(".cm-line")?.getBoundingClientRect();
+    const activeBox = element
+      .querySelector<HTMLElement>(".ww-active-line-bg")
+      ?.getBoundingClientRect();
+    return {
+      activeZ: layerZ(".cm-ww-activeLineLayer"),
+      findZ: layerZ(".cm-ww-findLayer"),
+      selectionZ: layerZ(".cm-selectionLayer"),
+      ringZ: layerZ(".cm-ww-findCurrentLayer"),
+      selectionBackground: backgroundColor(".cm-selectionBackground"),
+      activeBackground: backgroundColor(".ww-active-line-bg"),
+      findBackground: backgroundColor(".ww-find-current"),
+      ringOutline: ring ? getComputedStyle(ring).outlineWidth : "",
+      lineBox: lineBox
+        ? { x: lineBox.x, y: lineBox.y, width: lineBox.width, height: lineBox.height }
+        : null,
+      activeBox: activeBox
+        ? { x: activeBox.x, y: activeBox.y, width: activeBox.width, height: activeBox.height }
+        : null,
+    };
+  });
+
+  expect(layers.activeZ).not.toBeNull();
+  expect(layers.findZ).not.toBeNull();
+  expect(layers.selectionZ).not.toBeNull();
+  expect(layers.ringZ).not.toBeNull();
+  expect(layers.selectionZ!).toBeGreaterThan(layers.findZ!);
+  expect(layers.findZ!).toBeGreaterThan(layers.activeZ!);
+  expect(layers.ringZ!).toBeGreaterThan(0);
+  expect(layers.selectionBackground).not.toBe("rgba(0, 0, 0, 0)");
+  expect(layers.activeBackground).not.toBe("rgba(0, 0, 0, 0)");
+  expect(layers.findBackground).not.toBe("rgba(0, 0, 0, 0)");
+  expect(layers.ringOutline).toBe("1px");
+  expect(layers.activeBox).not.toBeNull();
+  expect(layers.lineBox).not.toBeNull();
+  expect(Math.abs(layers.activeBox!.x - layers.lineBox!.x)).toBeLessThan(1);
+  expect(Math.abs(layers.activeBox!.y - layers.lineBox!.y)).toBeLessThan(1);
+  expect(Math.abs(layers.activeBox!.width - layers.lineBox!.width)).toBeLessThan(1);
+  expect(Math.abs(layers.activeBox!.height - layers.lineBox!.height)).toBeLessThan(1);
+});
+
 test("对比弹窗使用只读 MergeView 并实时跟随主题", async ({ page }) => {
   const leftEditor = page.locator('[data-ww-editor="left"] .cm-editor');
   const rightEditor = page.locator('[data-ww-editor="right"] .cm-editor');
@@ -401,6 +521,26 @@ test("对比弹窗使用只读 MergeView 并实时跟随主题", async ({ page }
   await expect
     .poll(() => diffEditor.evaluate((element) => getComputedStyle(element).backgroundColor))
     .not.toBe(lightBackground);
+  const darkDiffStyles = await diffEditor.evaluate((element) => {
+    const gutter = element.querySelector<HTMLElement>(".cm-gutters")!;
+    const toRgb = (value: string) => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 1;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = value;
+      context.fillRect(0, 0, 1, 1);
+      const [red, green, blue] = context.getImageData(0, 0, 1, 1).data;
+      return `rgb(${red}, ${green}, ${blue})`;
+    };
+    return {
+      background: toRgb(getComputedStyle(element).backgroundColor),
+      foreground: toRgb(getComputedStyle(element).color),
+      gutterFontSize: getComputedStyle(gutter).fontSize,
+    };
+  });
+  expect(darkDiffStyles.background).toBe("rgb(30, 30, 30)");
+  expect(darkDiffStyles.foreground).toBe("rgb(212, 212, 212)");
+  expect(darkDiffStyles.gutterFontSize).toBe("12px");
   await expect(dialog.locator(".cm-changedLine").first()).toBeVisible();
 
   await dialog.getByRole("button", { name: "关闭对话框" }).click();
@@ -424,6 +564,70 @@ test("Tab 缩进与自定义快捷键可撤销", async ({ page }) => {
   await expect(left.locator(".cm-content")).toHaveText("    X");
   await page.keyboard.press("ControlOrMeta+Z");
   await expect(left.locator(".cm-content")).toHaveText("    x");
+});
+
+test("Ctrl+D 选择下一处相同文本并支持多光标编辑", async ({ page }) => {
+  const left = page.locator('[data-ww-editor="left"]');
+  await left.locator(".cm-editor").click();
+  await page.keyboard.insertText("foo bar foo baz foo");
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.press("ControlOrMeta+D");
+  await page.keyboard.press("ControlOrMeta+D");
+  await page.keyboard.insertText("X");
+
+  await expect(left.locator(".cm-content")).toHaveText("X bar X baz foo");
+});
+
+test("Ctrl+F2 与 Ctrl+Shift+L 选择当前词和全部相同文本", async ({ page }) => {
+  const left = page.locator('[data-ww-editor="left"]');
+  await left.locator(".cm-editor").click();
+  await page.keyboard.insertText("foo bar foo baz foo");
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.press("ControlOrMeta+F2");
+  await page.keyboard.insertText("X");
+  await expect(left.locator(".cm-content")).toHaveText("X bar X baz X");
+
+  await page.keyboard.press("ControlOrMeta+Z");
+  await page.keyboard.press("ControlOrMeta+Home");
+  await page.keyboard.press("ControlOrMeta+D");
+  await page.keyboard.press("ControlOrMeta+Shift+L");
+  await page.keyboard.insertText("Y");
+  await expect(left.locator(".cm-content")).toHaveText("Y bar Y baz Y");
+});
+
+test("Ctrl+Shift+Enter 在当前行上方插入空行", async ({ page }) => {
+  const left = page.locator('[data-ww-editor="left"]');
+  await left.locator(".cm-editor").click();
+  await page.keyboard.insertText("第一行");
+  await page.keyboard.press("Enter");
+  await page.keyboard.insertText("第二行");
+  await page.keyboard.press("ControlOrMeta+Shift+Enter");
+  await page.keyboard.insertText("中间行");
+
+  await expect(left.locator(".cm-line")).toHaveText(["第一行", "中间行", "第二行"]);
+});
+
+test("Alt+点击追加多光标并支持多光标编辑", async ({ page }) => {
+  const left = page.locator('[data-ww-editor="left"]');
+  await left.locator(".cm-editor").click();
+  await page.keyboard.insertText("foo bar foo");
+  await page.keyboard.press("ControlOrMeta+Home");
+  await altClickLineOffset(page, 8);
+  await page.keyboard.insertText("X");
+
+  await expect(left.locator(".cm-content")).toHaveText("Xfoo bar Xfoo");
+});
+
+test("同一行多光标 Ctrl+Shift+Enter 只插入一个空行", async ({ page }) => {
+  const left = page.locator('[data-ww-editor="left"]');
+  await left.locator(".cm-editor").click();
+  await page.keyboard.insertText("abc def");
+  await page.keyboard.press("ControlOrMeta+Home");
+  await altClickLineOffset(page, 4);
+  await page.keyboard.press("ControlOrMeta+Shift+Enter");
+  await page.keyboard.insertText("X");
+
+  await expect(left.locator(".cm-line")).toHaveText(["X", "abc def"]);
 });
 
 test("编辑器可访问名称、Esc 临时退出焦点与 Shift+Tab 反缩进", async ({ page }) => {

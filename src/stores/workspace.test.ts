@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetStores } from "@/test/resetStores";
 import { useWorkspaceStore } from "@/stores/workspace";
 
@@ -32,5 +32,32 @@ describe("workspace store", () => {
     store.createWorkspace();
 
     expect(store.workspaces.map((workspace) => workspace.name)).toEqual(["工作区 2", "工作区 1"]);
+  });
+
+  it("新建工作区使用 12 位十六进制 ID", () => {
+    const store = useWorkspaceStore();
+    const ids = Array.from({ length: 12 }, () => store.createWorkspace());
+
+    for (const id of ids) {
+      expect(id).toMatch(/^[0-9a-f]{12}$/);
+    }
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("十六进制 ID 冲突时递增保持唯一", () => {
+    const randomSpy = vi.spyOn(crypto, "getRandomValues").mockImplementation((value) => {
+      if (value instanceof Uint8Array) value.fill(0);
+      return value;
+    });
+    try {
+      const store = useWorkspaceStore();
+      const first = store.createWorkspace();
+      const second = store.createWorkspace();
+
+      expect(first).toBe("000000000000");
+      expect(second).toBe("000000000001");
+    } finally {
+      randomSpy.mockRestore();
+    }
   });
 });

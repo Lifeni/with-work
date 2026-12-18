@@ -4,10 +4,14 @@ import { useStagingStore } from "@/stores/staging";
 import { useRulesStore } from "@/stores/rules";
 import { useTemplatesStore } from "@/stores/templates";
 import { useTextTemplatesStore } from "@/stores/textTemplates";
+import { useRandomStore } from "@/stores/random";
+import { useScheduleStore } from "@/stores/schedule";
 import { useSettingsStore } from "@/stores/settings";
 import { clearPersistedState } from "@/stores/persist";
 import { clearRecentFileHistory, clearWorkspaceFileBindings } from "@/lib/recentFiles";
 import { normalizeWorkspaces } from "./workspaceMigration";
+import { normalizeRandomState } from "./randomState";
+import { normalizeScheduleState } from "./scheduleState";
 import { normalizeSettings } from "./settingsMigration";
 import { downloadText, sanitizeFileName } from "./utils";
 import { applyTheme } from "./theme";
@@ -26,13 +30,15 @@ export function collectBackup(): BackupData {
   const settings = useSettingsStore();
   return {
     app: "with-work",
-    version: 5,
+    version: 7,
     exportedAt: new Date().toISOString(),
     workspaces: wsStore.workspaces,
     staging: useStagingStore().items,
     rules: useRulesStore().rules,
     templates: useTemplatesStore().templates,
     textTemplates: useTextTemplatesStore().templates,
+    random: useRandomStore().snapshot(),
+    schedule: useScheduleStore().snapshot(),
     settings: {
       theme: settings.theme,
       fontSize: settings.fontSize,
@@ -70,7 +76,15 @@ export function parseBackup(
     if (typeof version !== "number") {
       return { ok: false, error: "备份文件已损坏：缺少有效的版本号" };
     }
-    if (version !== 1 && version !== 2 && version !== 3 && version !== 4 && version !== 5) {
+    if (
+      version !== 1 &&
+      version !== 2 &&
+      version !== 3 &&
+      version !== 4 &&
+      version !== 5 &&
+      version !== 6 &&
+      version !== 7
+    ) {
       return { ok: false, error: `不支持的备份版本：${version}` };
     }
     const rawDiff = (data.diff ?? {}) as Partial<BackupData["diff"]>;
@@ -97,6 +111,8 @@ export function parseBackup(
         rules: rules.data,
         templates: templates.data,
         textTemplates: textTemplates.data,
+        random: normalizeRandomState(data.random),
+        schedule: normalizeScheduleState(data.schedule),
         // 设置逐字段校验（类型不对回落默认值），theme 缺失时为「跟随系统」，
         // 否则 applyTheme 会把界面强制成浅色
         settings: normalizeSettings(data.settings),
@@ -116,6 +132,8 @@ export async function applyBackup(d: BackupData) {
   useRulesStore().replaceAll(d.rules);
   useTemplatesStore().replaceAll(d.templates);
   useTextTemplatesStore().replaceAll(d.textTemplates);
+  useRandomStore().replaceAll(d.random ?? normalizeRandomState(undefined));
+  useScheduleStore().replaceAll(d.schedule ?? normalizeScheduleState(undefined));
   const settings = normalizeSettings(d.settings);
   useSettingsStore().replaceAll({
     ...settings,

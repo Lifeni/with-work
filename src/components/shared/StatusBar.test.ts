@@ -1,12 +1,40 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { mount } from "@vue/test-utils";
 import { nextTick } from "vue";
+import { createMemoryHistory, createRouter } from "vue-router";
 import StatusBar from "@/components/shared/StatusBar.vue";
 import { resetStores } from "@/test/resetStores";
 import { persistenceState } from "@/stores/persist";
 import { useWorkspaceStore } from "@/stores/workspace";
+import { useScheduleStore } from "@/stores/schedule";
 import { otherTabCount } from "@/lib/multiTab";
 import { resetRecentFilesForTests, workspaceFileBindings } from "@/lib/recentFiles";
+
+async function mountStatusBar(path = "/editor") {
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      {
+        path: "/editor",
+        component: { template: "<div />" },
+        meta: { appId: "text", appName: "文字处理", mainLabel: "文字处理工作区" },
+      },
+      {
+        path: "/random/wheel",
+        component: { template: "<div />" },
+        meta: { appId: "random", appName: "随机工具", toolName: "随机转盘" },
+      },
+      {
+        path: "/schedule",
+        component: { template: "<div />" },
+        meta: { appId: "schedule", appName: "日程任务", mainLabel: "日程任务" },
+      },
+    ],
+  });
+  await router.push(path);
+  await router.isReady();
+  return mount(StatusBar, { attachTo: document.body, global: { plugins: [router] } });
+}
 
 beforeEach(() => {
   resetStores();
@@ -19,7 +47,7 @@ beforeEach(() => {
 
 describe("StatusBar 保存状态", () => {
   it("按持久化层状态显示保存中、失败与真实保存时间", async () => {
-    const wrapper = mount(StatusBar, { attachTo: document.body });
+    const wrapper = await mountStatusBar();
 
     persistenceState.status = "saving";
     await nextTick();
@@ -42,7 +70,7 @@ describe("StatusBar 保存状态", () => {
   });
 
   it("网络断开时展示离线状态", async () => {
-    const wrapper = mount(StatusBar, { attachTo: document.body });
+    const wrapper = await mountStatusBar();
     Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
     window.dispatchEvent(new Event("offline"));
     await nextTick();
@@ -68,7 +96,7 @@ describe("StatusBar 保存状态", () => {
       },
     ];
 
-    const wrapper = mount(StatusBar, { attachTo: document.body });
+    const wrapper = await mountStatusBar();
 
     expect(wrapper.text()).toContain("会议记录.md");
     expect(wrapper.get("[title*='会议记录.md']").attributes("title")).toContain(
@@ -78,12 +106,46 @@ describe("StatusBar 保存状态", () => {
     wrapper.unmount();
   });
 
-  it("检测到其他标签页时显示冲突提醒", () => {
+  it("检测到其他标签页时显示冲突提醒", async () => {
     otherTabCount.value = 2;
-    const wrapper = mount(StatusBar, { attachTo: document.body });
+    const wrapper = await mountStatusBar();
 
     expect(wrapper.text()).toContain("2 个其他标签页");
     expect(wrapper.get("[title*='后写覆盖']")).toBeDefined();
+    wrapper.unmount();
+  });
+
+  it("随机工具应用显示当前工具名而不是文字工作区信息", async () => {
+    useWorkspaceStore().createWorkspace("文字工作区");
+    const wrapper = await mountStatusBar("/random/wheel");
+
+    expect(wrapper.text()).toContain("随机转盘");
+    expect(wrapper.text()).not.toContain("文字工作区");
+    expect(wrapper.text()).toContain("已自动保存");
+    wrapper.unmount();
+  });
+
+  it("日程任务应用显示日程与待办统计", async () => {
+    useWorkspaceStore().createWorkspace("文字工作区");
+    const schedule = useScheduleStore();
+    schedule.addEvent({
+      title: "周会",
+      date: "2026-12-18",
+      startTime: "09:00",
+      endTime: "10:00",
+      note: "",
+    });
+    schedule.addTask({ title: "待办", dueDate: "", priority: "medium" });
+    const done = schedule.addTask({ title: "已完成", dueDate: "", priority: "medium" })!;
+    schedule.toggleTask(done.id);
+
+    const wrapper = await mountStatusBar("/schedule");
+
+    expect(wrapper.text()).toContain("日程任务");
+    expect(wrapper.text()).toContain("1 项日程");
+    expect(wrapper.text()).toContain("1 项待办");
+    expect(wrapper.text()).not.toContain("文字工作区");
+    expect(wrapper.text()).toContain("已自动保存");
     wrapper.unmount();
   });
 });

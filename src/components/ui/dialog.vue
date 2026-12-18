@@ -44,7 +44,11 @@ const descriptionId = useId();
     >
       <div v-if="props.title" class="flex flex-col gap-1.5 text-left">
         <h2 class="m-0 text-base font-semibold leading-none">{{ props.title }}</h2>
-        <p v-if="props.description" :id="descriptionId" class="m-0 text-xs text-muted-foreground">
+        <p
+          v-if="props.description"
+          :id="descriptionId"
+          class="m-0 break-words text-xs text-muted-foreground [overflow-wrap:anywhere]"
+        >
           {{ props.description }}
         </p>
       </div>

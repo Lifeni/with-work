@@ -92,7 +92,7 @@ async function handleClearAll() {
 <template>
   <SectionCard title="数据管理" :icon="Database">
     <p class="mb-3 text-xs text-muted-foreground">
-      所有工作区、暂存区、替换规则、模板与设置均自动保存在浏览器本地，可随时导出备份或清空。
+      工作区、暂存区、替换规则、模板、随机工具、日程任务与设置均保存在浏览器本地，可随时导出备份或清空。
     </p>
     <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
       <Button size="sm" variant="secondary" :class="ACTION_BUTTON_CLASS" @click="exportBackup">
@@ -164,7 +164,7 @@ async function handleClearAll() {
     <ConfirmDialog
       :open="confirmImport"
       title="导入备份"
-      description="导入备份将覆盖工作区、暂存区、规则、模板与设置，并解除当前工作区的文件绑定，确定继续吗？"
+      description="导入备份将覆盖工作区、暂存区、规则、模板、随机工具、日程任务与设置，并解除当前工作区的文件绑定，确定继续吗？"
       confirm-text="覆盖导入"
       destructive
       @confirm="
@@ -196,7 +196,7 @@ async function handleClearAll() {
     <ConfirmDialog
       :open="confirmClearAll"
       title="清空所有数据"
-      description="将删除本地保存的全部工作区、暂存区、规则与设置，此操作不可恢复。"
+      description="将删除本地保存的全部工作区、暂存区、规则、随机工具、日程任务与设置，此操作不可恢复。"
       confirm-text="全部清空"
       destructive
       @confirm="handleClearAll"

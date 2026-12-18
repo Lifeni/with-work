@@ -65,10 +65,73 @@ export interface AppSettings {
   hiddenTextToolIds?: string[];
 }
 
+export type RandomToolId = "wheel" | "numbers" | "pick" | "shuffle";
+
+export type RandomNumberSort = "none" | "asc" | "desc";
+
+export type RandomShuffleMode = "shuffle" | "groups";
+
+export type RandomGroupMode = "count" | "size";
+
+export interface RandomHistoryEntry {
+  id: string;
+  tool: RandomToolId;
+  summary: string;
+  createdAt: number;
+}
+
+export interface RandomState {
+  wheelOptions: string[];
+  wheelRemovePicked: boolean;
+  wheelPicked: string[];
+  numberMin: number;
+  numberMax: number;
+  numberCount: number;
+  numberUnique: boolean;
+  numberSort: RandomNumberSort;
+  pickNames: string[];
+  pickCount: number;
+  pickRemovePicked: boolean;
+  pickPicked: string[];
+  shuffleItems: string[];
+  shuffleMode: RandomShuffleMode;
+  shuffleGroupMode: RandomGroupMode;
+  shuffleGroupValue: number;
+  history: RandomHistoryEntry[];
+}
+
+export type SchedulePriority = "high" | "medium" | "low";
+
+/** 日程：日期为本地 YYYY-MM-DD，时间为 HH:mm 或空字符串（全天） */
+export interface ScheduleEvent {
+  id: string;
+  title: string;
+  date: string;
+  startTime: string;
+  endTime: string;
+  note: string;
+  createdAt: number;
+}
+
+export interface ScheduleTask {
+  id: string;
+  title: string;
+  /** 截止日期（YYYY-MM-DD），空字符串表示未设置 */
+  dueDate: string;
+  priority: SchedulePriority;
+  completed: boolean;
+  createdAt: number;
+}
+
+export interface ScheduleState {
+  events: ScheduleEvent[];
+  tasks: ScheduleTask[];
+}
+
 export interface BackupData {
   app: "with-work";
-  /** 备份格式版本：导出时写最新版（5），解析旧文件时保留源版本供迁移判断 */
-  version: 1 | 2 | 3 | 4 | 5;
+  /** 备份格式版本：导出时写最新版（7），解析旧文件时保留源版本供迁移判断 */
+  version: 1 | 2 | 3 | 4 | 5 | 6 | 7;
   exportedAt: string;
   workspaces: Workspace[];
   staging: StagingItem[];
@@ -76,5 +139,7 @@ export interface BackupData {
   templates: SortTemplate[];
   textTemplates: TextTemplate[];
   settings: AppSettings;
+  random?: RandomState;
+  schedule?: ScheduleState;
   diff: { left: string; right: string };
 }

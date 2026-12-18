@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { EditorSelection } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import {
   createCodeMirrorEditor,
@@ -167,6 +168,7 @@ describe("CodeMirror 编辑器适配层", () => {
       options: { ariaLabel: "左侧编辑器" },
     });
     expect(host.querySelector(".cm-content")?.getAttribute("aria-label")).toBe("左侧编辑器");
+    expect(window.getComputedStyle(host.querySelector(".cm-gutters")!).fontSize).toBe("12px");
 
     adapter.executeEdits("test", [
       {
@@ -202,7 +204,58 @@ describe("CodeMirror 编辑器适配层", () => {
     const editorElement = host.querySelector<HTMLElement>(".cm-editor");
     expect(editorElement).not.toBeNull();
     expect(window.getComputedStyle(editorElement!).fontSize).toBe("16px");
+    expect(window.getComputedStyle(host.querySelector(".cm-gutters")!).fontSize).toBe("14px");
     expect(host.querySelector(".cm-content")?.getAttribute("aria-label")).toBe("新名称");
+  });
+
+  it("行号字号约为正文的 85%，下限 10px 且不超过正文", () => {
+    const document = createEditorDocument("a", "plaintext");
+    adapter = createCodeMirrorEditor({ host, document });
+    const sizes: Array<[number, string]> = [
+      [10, "10px"],
+      [11, "10px"],
+      [12, "10px"],
+      [13, "11px"],
+      [14, "12px"],
+      [24, "20px"],
+    ];
+
+    for (const [fontSize, expected] of sizes) {
+      adapter.updateOptions({ fontSize });
+      expect(window.getComputedStyle(host.querySelector(".cm-gutters")!).fontSize).toBe(expected);
+    }
+  });
+
+  it("同一行多光标执行上方插行时只插入一个空行", () => {
+    const document = createEditorDocument("abc\ndef", "plaintext");
+    adapter = createCodeMirrorEditor({ host, document });
+    adapter.view.dispatch({
+      selection: EditorSelection.create([EditorSelection.cursor(0), EditorSelection.cursor(2)]),
+    });
+
+    adapter.view.contentDOM.dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        code: "Enter",
+        ctrlKey: true,
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+
+    expect(document.getValue()).toBe("\nabc\ndef");
+    expect(adapter.view.state.selection.ranges).toHaveLength(1);
+    expect(adapter.view.state.selection.main.head).toBe(0);
+  });
+
+  it("使用 Alt/Option 点击追加多光标", () => {
+    const document = createEditorDocument("hello", "plaintext");
+    adapter = createCodeMirrorEditor({ host, document });
+    const filters = adapter.view.state.facet(EditorView.clickAddsSelectionRange);
+
+    expect(filters[0](new MouseEvent("mousedown", { altKey: true }))).toBe(true);
+    expect(filters[0](new MouseEvent("mousedown", { ctrlKey: true }))).toBe(false);
   });
 
   it("查找装饰可设置并清空", () => {

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { AlertTriangle, Check, FileText, Refresh, WifiOff } from "@vicons/tabler";
+import { useRoute } from "vue-router";
 import { formatTime } from "@/lib/utils";
 import { otherTabCount } from "@/lib/multiTab";
 import { workspaceFileBindings } from "@/lib/recentFiles";
@@ -8,14 +9,26 @@ import { persistenceState } from "@/stores/persist";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useStatusStore } from "@/stores/status";
 import { useUiStore } from "@/stores/ui";
+import { useScheduleStore } from "@/stores/schedule";
 
 const wsStore = useWorkspaceStore();
 const statusStore = useStatusStore();
 const uiStore = useUiStore();
+const scheduleStore = useScheduleStore();
+const route = useRoute();
 
 const ws = computed(() => wsStore.workspaces.find((w) => w.id === wsStore.activeId));
 const left = computed(() => ws.value?.left ?? "");
 const right = computed(() => ws.value?.right ?? "");
+const isTextApp = computed(() => route.meta.appId === "text");
+const isScheduleApp = computed(() => route.meta.appId === "schedule");
+const pendingScheduleTasks = computed(
+  () => scheduleStore.tasks.filter((task) => !task.completed).length,
+);
+const contextLabel = computed(() => {
+  if (isTextApp.value) return ws.value?.name ?? "—";
+  return route.meta.toolName ?? route.meta.appName ?? "工作台";
+});
 const boundFile = computed(() =>
   ws.value
     ? workspaceFileBindings.value.find((record) => record.workspaceId === ws.value!.id)
@@ -75,18 +88,24 @@ const saveStatus = computed(() => {
       </span>
     </template>
     <template v-else>
-      <span class="font-medium text-foreground/80">{{ ws?.name ?? "—" }}</span>
+      <span class="font-medium text-foreground/80">{{ contextLabel }}</span>
     </template>
-    <span
-      v-if="boundFile"
-      class="hidden min-w-0 max-w-60 items-center gap-1 lg:flex"
-      :title="`Ctrl/Cmd+S 将写回${boundFile.side === 'right' ? '右栏' : '左栏'}文件「${boundFile.name}」`"
-    >
-      <FileText class="size-3 shrink-0" aria-hidden="true" />
-      <span class="truncate">{{ boundFile.name }}</span>
-    </span>
-    <span class="hidden md:inline">行 {{ statusStore.line }} · 列 {{ statusStore.col }}</span>
-    <span class="hidden sm:inline">左 {{ left.length }} 字符 · 右 {{ right.length }} 字符</span>
+    <template v-if="isTextApp">
+      <span
+        v-if="boundFile"
+        class="hidden min-w-0 max-w-60 items-center gap-1 lg:flex"
+        :title="`Ctrl/Cmd+S 将写回${boundFile.side === 'right' ? '右栏' : '左栏'}文件「${boundFile.name}」`"
+      >
+        <FileText class="size-3 shrink-0" aria-hidden="true" />
+        <span class="truncate">{{ boundFile.name }}</span>
+      </span>
+      <span class="hidden md:inline">行 {{ statusStore.line }} · 列 {{ statusStore.col }}</span>
+      <span class="hidden sm:inline">左 {{ left.length }} 字符 · 右 {{ right.length }} 字符</span>
+    </template>
+    <template v-else-if="isScheduleApp">
+      <span class="hidden sm:inline">{{ scheduleStore.events.length }} 项日程</span>
+      <span>{{ pendingScheduleTasks }} 项待办</span>
+    </template>
 
     <div class="flex-1" />
     <span

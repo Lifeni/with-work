@@ -11,6 +11,8 @@ export const PERSIST_KEYS: Record<string, string> = {
   rules: "ww:rules",
   templates: "ww:templates",
   textTemplates: "ww:text-templates",
+  random: "ww:random",
+  schedule: "ww:schedule",
   settings: "ww:settings",
 };
 

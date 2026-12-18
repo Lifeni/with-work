@@ -22,6 +22,9 @@ import { useStagingStore } from "@/stores/staging";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { useSettingsStore } from "@/stores/settings";
 import { useRulesStore } from "@/stores/rules";
+import { useRandomStore } from "@/stores/random";
+import { useScheduleStore } from "@/stores/schedule";
+import { RANDOM_WHEEL_OPTION_LIMIT } from "@/lib/randomState";
 
 /** 最小 app mock：让 pinia.install 正常执行（Pinia 4 中插件在 install 时才真正注册） */
 const mockApp = {
@@ -324,6 +327,95 @@ describe("持久化插件", () => {
     expect(settings.theme).toBe("dark");
     expect(settings.fontSize).toBe(14);
     expect(settings.wordWrap).toBe(true);
+  });
+
+  it("恢复随机工具状态时校验字段与列表长度", () => {
+    localStorage.setItem(
+      "ww:random",
+      JSON.stringify({
+        state: {
+          wheelOptions: Array.from({ length: 250 }, (_, index) => `选项 ${index}`),
+          numberMin: 100,
+          numberMax: 1,
+          numberCount: 0,
+          numberSort: "invalid",
+          shuffleGroupValue: 99999,
+          history: "bad",
+        },
+        version: 0,
+      }),
+    );
+    const pinia = createPinia();
+    pinia.use(persistPlugin);
+    pinia.install(mockApp as never);
+    setActivePinia(pinia);
+
+    const random = useRandomStore();
+    expect(random.wheelOptions).toHaveLength(RANDOM_WHEEL_OPTION_LIMIT);
+    expect(random.numberMin).toBe(100);
+    expect(random.numberMax).toBe(100);
+    expect(random.numberCount).toBe(1);
+    expect(random.numberSort).toBe("none");
+    expect(random.shuffleGroupValue).toBe(1000);
+    expect(random.history).toEqual([]);
+  });
+
+  it("恢复日程任务状态时校验字段与时间", () => {
+    localStorage.setItem(
+      "ww:schedule",
+      JSON.stringify({
+        state: {
+          events: [
+            {
+              id: "e1",
+              title: "  项目周会  ",
+              date: "2026-12-18",
+              startTime: "09:30",
+              endTime: "08:00",
+              note: "会议室",
+              createdAt: 1,
+            },
+            { id: "e2", title: "非法日期", date: "2026-02-30" },
+            null,
+          ],
+          tasks: [
+            {
+              id: "t1",
+              title: "整理周报",
+              dueDate: "bad-date",
+              priority: "urgent",
+              completed: "yes",
+              createdAt: 2,
+            },
+            { id: "t2", title: "" },
+          ],
+        },
+        version: 0,
+      }),
+    );
+    const pinia = createPinia();
+    pinia.use(persistPlugin);
+    pinia.install(mockApp as never);
+    setActivePinia(pinia);
+
+    const schedule = useScheduleStore();
+    expect(schedule.events).toHaveLength(1);
+    expect(schedule.events[0]).toMatchObject({
+      id: "e1",
+      title: "项目周会",
+      date: "2026-12-18",
+      startTime: "09:30",
+      endTime: "",
+      note: "会议室",
+    });
+    expect(schedule.tasks).toHaveLength(1);
+    expect(schedule.tasks[0]).toMatchObject({
+      id: "t1",
+      title: "整理周报",
+      dueDate: "",
+      priority: "medium",
+      completed: false,
+    });
   });
 
   it("首次启动把旧 localStorage 数据迁移到 IndexedDB", async () => {

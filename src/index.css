@@ -53,10 +53,17 @@
   --border: oklch(0.92 0.004 286.32);
   --input: oklch(0.92 0.004 286.32);
   --ring: oklch(0.541 0.281 293.009);
+  --editor-background: oklch(1 0 0);
+  --editor-foreground: oklch(0.205 0.006 285.885);
+  --editor-gutter-background: oklch(1 0 0);
+  --editor-gutter-foreground: oklch(0.552 0.016 285.938);
+  --editor-gutter-active-foreground: oklch(0.32 0.01 286);
+  --editor-active-line: oklch(0.967 0.001 286.375);
+  --editor-selection: oklch(0.945 0.05 293);
   --syntax-keyword: oklch(0.48 0.22 300);
   --syntax-string: oklch(0.48 0.13 150);
   --syntax-literal: oklch(0.53 0.16 55);
-  --syntax-comment: oklch(0.52 0.02 286);
+  --syntax-comment: oklch(0.5 0.02 286);
   --syntax-function: oklch(0.48 0.16 250);
   --syntax-type: oklch(0.48 0.11 190);
   --syntax-property: oklch(0.48 0.11 235);
@@ -64,9 +71,16 @@
   --syntax-heading: oklch(0.44 0.2 300);
   --syntax-link: oklch(0.48 0.2 285);
   --syntax-punctuation: oklch(0.42 0.015 286);
-  --find-match: oklch(0.83 0.15 78 / 0.38);
-  --find-current: oklch(0.78 0.17 72 / 0.68);
-  --find-current-ring: oklch(0.7 0.16 70);
+  --find-match: oklch(0.955 0.05 80);
+  --find-current: oklch(0.945 0.07 78);
+  --find-current-ring: oklch(0.6 0.16 66);
+  --wheel-1: oklch(0.47 0.2 290);
+  --wheel-2: oklch(0.48 0.17 250);
+  --wheel-3: oklch(0.47 0.12 200);
+  --wheel-4: oklch(0.48 0.13 150);
+  --wheel-5: oklch(0.5 0.14 75);
+  --wheel-6: oklch(0.48 0.17 25);
+  --wheel-label: oklch(0.99 0 0);
 }
 
 .dark {
@@ -90,10 +104,17 @@
   --border: oklch(1 0 0 / 12%);
   --input: oklch(1 0 0 / 15%);
   --ring: oklch(0.702 0.183 293.541);
+  --editor-background: oklch(0.235 0 0);
+  --editor-foreground: oklch(0.87 0 0);
+  --editor-gutter-background: oklch(0.235 0 0);
+  --editor-gutter-foreground: oklch(0.616 0 0);
+  --editor-gutter-active-foreground: oklch(0.826 0 0);
+  --editor-active-line: oklch(0.277 0 0);
+  --editor-selection: oklch(0.3 0.05 293);
   --syntax-keyword: oklch(0.78 0.14 300);
   --syntax-string: oklch(0.78 0.12 150);
   --syntax-literal: oklch(0.8 0.12 65);
-  --syntax-comment: oklch(0.65 0.015 286);
+  --syntax-comment: oklch(0.7 0.015 286);
   --syntax-function: oklch(0.78 0.12 245);
   --syntax-type: oklch(0.79 0.1 195);
   --syntax-property: oklch(0.8 0.09 230);
@@ -101,9 +122,15 @@
   --syntax-heading: oklch(0.84 0.14 295);
   --syntax-link: oklch(0.78 0.15 290);
   --syntax-punctuation: oklch(0.76 0.015 286);
-  --find-match: oklch(0.75 0.14 80 / 0.34);
-  --find-current: oklch(0.8 0.16 78 / 0.58);
+  --find-match: oklch(0.3 0.035 80);
+  --find-current: oklch(0.325 0.05 75);
   --find-current-ring: oklch(0.82 0.15 82);
+  --wheel-1: oklch(0.55 0.17 290);
+  --wheel-2: oklch(0.52 0.17 250);
+  --wheel-3: oklch(0.51 0.12 200);
+  --wheel-4: oklch(0.52 0.13 150);
+  --wheel-5: oklch(0.54 0.14 75);
+  --wheel-6: oklch(0.55 0.17 25);
 }
 
 @theme inline {
@@ -306,12 +333,21 @@
 }
 
 /* CodeMirror 查找高亮 */
+.ww-active-line-bg {
+  background: var(--editor-active-line);
+}
+.ww-random-tab:focus-visible {
+  outline-offset: -2px;
+}
 .ww-find-match {
   background: var(--find-match);
   border-radius: 2px;
 }
 .ww-find-current {
   background: var(--find-current);
+  border-radius: 2px;
+}
+.ww-find-current-ring {
   outline: 1px solid var(--find-current-ring);
   outline-offset: -1px;
   border-radius: 2px;

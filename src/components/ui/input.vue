@@ -19,6 +19,7 @@ const NATIVE_INPUT_ATTRS = new Set([
   "inputmode",
   "spellcheck",
 ]);
+const NATIVE_PICKER_TYPES = new Set(["date", "time", "datetime-local", "month", "week"]);
 
 const inputProps = computed(() => {
   const result: Record<string, unknown> = {};
@@ -31,10 +32,23 @@ const inputProps = computed(() => {
 const rootAttrs = computed(() => {
   const result: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(attrs)) {
-    if (key === "class" || key.startsWith("aria-") || NATIVE_INPUT_ATTRS.has(key)) continue;
+    if (
+      key === "class" ||
+      key === "placeholder" ||
+      key.startsWith("aria-") ||
+      NATIVE_INPUT_ATTRS.has(key)
+    ) {
+      continue;
+    }
     result[key] = value;
   }
   return result;
+});
+
+// 原生日期/时间控件自带浏览器占位，不能再叠加 Naive 的默认“请输入”浮层
+const resolvedPlaceholder = computed<string | undefined>(() => {
+  if (typeof attrs.type === "string" && NATIVE_PICKER_TYPES.has(attrs.type)) return "";
+  return typeof attrs.placeholder === "string" ? attrs.placeholder : undefined;
 });
 
 function onUpdate(value: string) {
@@ -56,6 +70,7 @@ defineExpose({ focus });
     :class="cn(attrs.class as string)"
     :input-props="inputProps"
     v-bind="rootAttrs"
+    :placeholder="resolvedPlaceholder"
     bordered
     size="small"
     @update:value="onUpdate"

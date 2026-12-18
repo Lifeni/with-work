@@ -9,6 +9,7 @@ import { seedDefaultData } from "@/lib/defaultData";
 import { initPwaInstall } from "@/lib/pwaInstall";
 import { loadRecentFiles } from "@/lib/recentFiles";
 import { hydratePersistence, persistPlugin } from "@/stores/persist";
+import { createWorkbenchRouter } from "@/router";
 import App from "./App.vue";
 import "./index.css";
 
@@ -42,6 +43,7 @@ async function bootstrap() {
   // 必须在 install 之后调用：store 创建时才能拿到持久化插件
   seedDefaultData();
 
+  app.use(createWorkbenchRouter());
   app.mount("#root");
 }
 
