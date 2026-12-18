@@ -32,7 +32,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          # jsdom 30 要求 Node ^22.22.2 || ^24.15.0 || >=26；推荐版本见 .nvmrc
+          # jsdom 31 要求 Node ^22.22.2 || ^24.15.0 || >=26；推荐版本见 .nvmrc
           node-version: 24
           cache: pnpm
 
