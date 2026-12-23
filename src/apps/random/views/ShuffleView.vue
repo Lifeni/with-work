@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { ArrowsShuffle, Copy } from "@vicons/tabler";
 import Button from "@/components/ui/button.vue";
 import Input from "@/components/ui/input.vue";
 import Textarea from "@/components/ui/textarea.vue";
 import Toggle from "@/components/ui/toggle.vue";
 import RandomHistory from "@/apps/random/components/RandomHistory.vue";
+import RandomMobileActionBar from "@/apps/random/components/RandomMobileActionBar.vue";
 import { parseIntegerValue, parseLines, sameStringList } from "@/apps/random/tools";
+import { useMobileLayout } from "@/hooks/useMobileLayout";
 import { createGroups, shuffle } from "@/lib/random";
 import { RANDOM_LIST_LIMIT } from "@/lib/randomState";
 import { useRandomStore } from "@/stores/random";
@@ -16,11 +18,13 @@ import type { RandomGroupMode, RandomShuffleMode } from "@/types";
 type ShuffleResult = { mode: "shuffle"; items: string[] } | { mode: "groups"; groups: string[][] };
 
 const randomStore = useRandomStore();
+const isMobile = useMobileLayout();
 const toast = useToastStore().push;
 const itemsDraft = ref(randomStore.shuffleItems.join("\n"));
 const groupValueDraft = ref(String(randomStore.shuffleGroupValue));
 const result = ref<ShuffleResult | null>(null);
 const resultRevision = ref(0);
+const resultSectionRef = ref<HTMLElement | null>(null);
 
 watch(itemsDraft, (value) => {
   const next = parseLines(value);
@@ -55,6 +59,9 @@ watch(
 
 const groupValue = computed(() => parseIntegerValue(groupValueDraft.value));
 const draftItems = computed(() => parseLines(itemsDraft.value));
+const primaryLabel = computed(() =>
+  randomStore.shuffleMode === "shuffle" ? "开始洗牌" : "生成分组",
+);
 
 const validationError = computed(() => {
   if (draftItems.value.length > RANDOM_LIST_LIMIT) {
@@ -89,6 +96,7 @@ function run() {
     result.value = { mode: "shuffle", items: shuffled };
     resultRevision.value += 1;
     randomStore.addHistory("shuffle", `洗牌：${shuffled.length} 项`);
+    revealResult();
     return;
   }
 
@@ -107,6 +115,14 @@ function run() {
   result.value = { mode: "groups", groups };
   resultRevision.value += 1;
   randomStore.addHistory("shuffle", `分组：${items.length} 项 / ${groups.length} 组`);
+  revealResult();
+}
+
+function revealResult() {
+  if (!isMobile.value) return;
+  void nextTick(() => {
+    resultSectionRef.value?.scrollIntoView?.({ block: "nearest", behavior: "auto" });
+  });
 }
 
 const resultText = computed(() => {
@@ -129,31 +145,62 @@ async function copyResult() {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full max-w-5xl flex-col gap-4">
+  <div class="mx-auto flex w-full max-w-5xl flex-col" :class="isMobile ? 'gap-3' : 'gap-4'">
     <div class="flex items-start gap-2">
       <ArrowsShuffle class="mt-0.5 size-4 text-primary" aria-hidden="true" />
       <div>
-        <h2 class="m-0 text-sm font-semibold">洗牌分组</h2>
-        <p class="m-0 mt-0.5 text-xs text-muted-foreground">
+        <h2 class="m-0 font-semibold" :class="isMobile ? 'text-base' : 'text-sm'">洗牌</h2>
+        <p
+          class="m-0 mt-0.5 text-muted-foreground"
+          :class="isMobile ? 'text-[13px] leading-relaxed' : 'text-xs'"
+        >
           随机打乱顺序，或把列表均衡分成若干组。
         </p>
       </div>
     </div>
 
-    <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-      <section class="min-w-0 rounded-lg border border-border bg-card p-4">
+    <RandomMobileActionBar v-if="isMobile">
+      <template #info>
+        <template v-if="validationError">请先修正下方设置</template>
+        <template v-else>
+          {{ draftItems.length }} 项 ·
+          {{ randomStore.shuffleMode === "shuffle" ? "打乱顺序" : "均衡分组" }}
+        </template>
+      </template>
+      <Button class="!h-10 !px-4" size="sm" :disabled="Boolean(validationError)" @click="run">
+        <ArrowsShuffle class="size-3.5" aria-hidden="true" />
+        {{ primaryLabel }}
+      </Button>
+    </RandomMobileActionBar>
+
+    <div
+      class="grid grid-cols-1"
+      :class="[isMobile ? 'gap-3' : 'gap-4', 'lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]']"
+    >
+      <section
+        :class="
+          isMobile
+            ? 'min-w-0 rounded-2xl border border-border/60 bg-card p-3.5'
+            : 'min-w-0 rounded-lg border border-border bg-card p-4'
+        "
+      >
         <div class="mb-3 flex items-center justify-between gap-2">
           <h3 class="m-0 text-sm font-semibold">项目列表</h3>
           <span class="text-[11px] text-muted-foreground"> 共 {{ draftItems.length }} 项 </span>
         </div>
         <Textarea
           v-model="itemsDraft"
-          :rows="10"
+          :rows="isMobile ? 4 : 10"
           class="ww-control-text"
           aria-label="项目列表"
           placeholder="每行一个项目"
         />
-        <div class="mt-3 flex flex-wrap gap-1.5" role="group" aria-label="处理方式">
+        <div
+          class="mt-3 flex flex-wrap"
+          :class="isMobile ? 'gap-2' : 'gap-1.5'"
+          role="group"
+          aria-label="处理方式"
+        >
           <Toggle :active="randomStore.shuffleMode === 'shuffle'" @click="setMode('shuffle')">
             打乱顺序
           </Toggle>
@@ -162,7 +209,12 @@ async function copyResult() {
           </Toggle>
         </div>
         <div v-if="randomStore.shuffleMode === 'groups'" class="mt-3">
-          <div class="flex gap-1.5" role="group" aria-label="分组依据">
+          <div
+            class="flex flex-wrap"
+            :class="isMobile ? 'gap-2' : 'gap-1.5'"
+            role="group"
+            aria-label="分组依据"
+          >
             <Toggle
               :active="randomStore.shuffleGroupMode === 'count'"
               @click="setGroupMode('count')"
@@ -184,16 +236,35 @@ async function copyResult() {
         <p v-if="validationError" role="alert" class="m-0 mt-2 text-xs text-destructive">
           {{ validationError }}
         </p>
-        <Button class="!mt-4 !w-full" size="sm" :disabled="Boolean(validationError)" @click="run">
+        <Button
+          v-if="!isMobile"
+          class="!mt-4 !w-full"
+          size="sm"
+          :disabled="Boolean(validationError)"
+          @click="run"
+        >
           <ArrowsShuffle class="size-3.5" aria-hidden="true" />
-          {{ randomStore.shuffleMode === "shuffle" ? "开始洗牌" : "生成分组" }}
+          {{ primaryLabel }}
         </Button>
       </section>
 
-      <section class="min-w-0 rounded-lg border border-border bg-card p-4">
+      <section
+        ref="resultSectionRef"
+        :class="
+          isMobile
+            ? 'min-w-0 scroll-mt-16 rounded-2xl border border-border/60 bg-card p-3.5'
+            : 'min-w-0 rounded-lg border border-border bg-card p-4'
+        "
+      >
         <div class="flex items-center justify-between gap-2">
           <h3 class="m-0 text-sm font-semibold">处理结果</h3>
-          <Button v-if="result" variant="outline" size="sm" @click="copyResult">
+          <Button
+            v-if="result"
+            variant="outline"
+            size="sm"
+            :class="isMobile ? '!h-8 !px-2.5 text-xs' : ''"
+            @click="copyResult"
+          >
             <Copy class="size-3.5" aria-hidden="true" />
             复制
           </Button>

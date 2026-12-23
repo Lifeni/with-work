@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import { NDropdown } from "naive-ui";
 import FloatingEditorToolbar from "@/components/shared/FloatingEditorToolbar.vue";
 import ToolbarVisibilityMenu from "@/components/shared/ToolbarVisibilityMenu.vue";
+import AppDialog from "@/components/ui/dialog.vue";
 import { resetStores } from "@/test/resetStores";
 import { setActiveEditor } from "@/lib/editorBridge";
 import { createMockEditor } from "@/test/mockEditor";
@@ -132,5 +133,103 @@ describe("FloatingEditorToolbar 悬浮工具栏", () => {
 
     setActiveEditor(null);
     wrapper.unmount();
+  });
+
+  it("手机端停靠在编辑器下方，提供带文字的撤销、重做与文本工具入口", async () => {
+    const originalMatchMedia = window.matchMedia;
+    const store = useWorkspaceStore();
+    const workspaceId = store.createWorkspace();
+    store.setLeft(workspaceId, "abc");
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: vi.fn((query: string) => ({
+        matches: query.includes("max-width: 767px"),
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      })),
+    });
+
+    try {
+      const wrapper = mountToolbar();
+      const toolbar = wrapper.get('[role="toolbar"][aria-label="悬浮工具栏"]');
+      expect(toolbar.classes()).toContain("relative");
+      expect(toolbar.classes()).toContain("shrink-0");
+      expect(toolbar.classes()).not.toContain("absolute");
+      expect(toolbar.text()).toContain("撤销");
+      expect(toolbar.text()).toContain("重做");
+      expect(toolbar.text()).toContain("文本工具");
+
+      await toolbar.get('button[aria-label="文本工具"]').trigger("click");
+      await flushPromises();
+      await nextTick();
+      const dialog = document.body.querySelector('[role="dialog"][aria-label="文本工具"]');
+      expect(dialog).not.toBeNull();
+      const upper = [...dialog!.querySelectorAll("button")].find((button) =>
+        button.textContent?.includes("转大写"),
+      );
+      expect(upper).toBeDefined();
+      upper!.click();
+      await flushPromises();
+      expect(store.workspaces[0].left).toBe("ABC");
+      wrapper.unmount();
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: originalMatchMedia,
+      });
+    }
+  });
+
+  it("手机端从文本工具弹层执行后，离场时把焦点还给编辑器", async () => {
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: vi.fn((query: string) => ({
+        matches: query.includes("max-width: 767px"),
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      })),
+    });
+
+    const mock = createMockEditor("abc");
+    useWorkspaceStore().createWorkspace();
+    setActiveEditor(mock.editor);
+    const focusSpy = vi.spyOn(mock.editor, "focus");
+    try {
+      const wrapper = mountToolbar();
+      await wrapper.get('[aria-label="文本工具"]').trigger("click");
+      await flushPromises();
+      await nextTick();
+      const dialog = document.body.querySelector('[role="dialog"][aria-label="文本工具"]');
+      expect(dialog).not.toBeNull();
+      const upper = [...dialog!.querySelectorAll("button")].find((button) =>
+        button.textContent?.includes("转大写"),
+      );
+      upper!.click();
+      await flushPromises();
+      expect(mock.getValue()).toBe("ABC");
+      const toolsDialog = wrapper
+        .findAllComponents(AppDialog)
+        .find((candidate) => candidate.props("title") === "文本工具");
+      toolsDialog!.vm.$emit("after-leave");
+      await vi.waitFor(() => expect(focusSpy).toHaveBeenCalled(), { timeout: 1000 });
+      wrapper.unmount();
+    } finally {
+      setActiveEditor(null);
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: originalMatchMedia,
+      });
+    }
   });
 });

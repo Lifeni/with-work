@@ -59,6 +59,57 @@ function selectForPlaceholder(
 }
 
 describe("FindReplacePanel 查找", () => {
+  it("手机端默认收起工具面板，open 后在底部弹层展示控件并聚焦查找框", async () => {
+    const originalMatchMedia = window.matchMedia;
+    const listeners = new Set<() => void>();
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: vi.fn((query: string) => ({
+        matches: query.includes("max-width: 767px"),
+        media: query,
+        onchange: null,
+        addEventListener: (_event: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_event: string, listener: () => void) => listeners.delete(listener),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: () => false,
+      })),
+    });
+
+    try {
+      const focused = createMockEditor("hello world");
+      const wrapper = mount(FindReplacePanel, {
+        props: { focusedEditor: focused.editor },
+        attachTo: document.body,
+        global: { stubs: { transition: false } },
+      });
+      expect(wrapper.find('input[placeholder="查找"]').exists()).toBe(false);
+      expect(document.body.querySelector('input[placeholder="查找"]')).toBeNull();
+      const open = (wrapper.vm as unknown as { open: () => void }).open;
+      open();
+      await vi.waitFor(
+        () => {
+          const input = document.body.querySelector('input[placeholder="查找"]');
+          expect(input).not.toBeNull();
+          expect(document.activeElement).toBe(input);
+        },
+        { timeout: 1000 },
+      );
+      const dialog = document.body.querySelector<HTMLElement>(
+        '[role="dialog"][aria-label="查找与工具"]',
+      );
+      expect(dialog).not.toBeNull();
+      expect(dialog?.classList.contains("ww-dialog-mobile-sheet")).toBe(true);
+      expect(dialog?.querySelector('[aria-label="拖动调整面板高度"]')).not.toBeNull();
+      wrapper.unmount();
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: originalMatchMedia,
+      });
+    }
+  });
+
   it("open 后聚焦查找输入框", async () => {
     const { wrapper } = mountPanel();
     const open = (wrapper.vm as unknown as { open: () => void }).open;
@@ -415,6 +466,8 @@ describe("FindReplacePanel 工具栏分组", () => {
     expect(toolbar.classes()).toContain("flex-wrap");
     expect(toolbar.classes()).toContain("2xl:flex-nowrap");
     expect(toolbar.classes()).not.toContain("overflow-x-auto");
+    expect(toolbar.classes()).not.toContain("py-0.5");
+    expect(wrapper.get('[aria-label="上一个"]').classes()).not.toContain("!size-8");
     wrapper.unmount();
   });
 
@@ -447,6 +500,17 @@ describe("FindReplacePanel 工具栏分组", () => {
     expect(wrapper.find("[data-ww-item=sort-manage]").exists()).toBe(false);
     expect(wrapper.find('input[placeholder="查找"]').exists()).toBe(true);
     expect(wrapper.find('input[placeholder="替换为"]').exists()).toBe(true);
+    wrapper.unmount();
+  });
+
+  it("隐藏执行替换或排序模板时，独立的管理按钮仍然保留", () => {
+    useSettingsStore().setHiddenEditorToolbarItems(["replace-actions", "sort-rules"]);
+    const { wrapper } = mountPanel();
+
+    expect(wrapper.find("[data-ww-group=replace-actions]").text()).not.toContain("全部替换");
+    expect(wrapper.find('[aria-label="管理替换规则"]').exists()).toBe(true);
+    expect(wrapper.find("[data-ww-group=sort]").text()).not.toContain("排序模板");
+    expect(wrapper.find('[aria-label="管理排序模板"]').exists()).toBe(true);
     wrapper.unmount();
   });
 

@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from "vue";
-import { Check, Pencil, Plus, Trash, X } from "@vicons/tabler";
+import { Check, Dots, Pencil, Plus, Trash, X } from "@vicons/tabler";
 import Button from "@/components/ui/button.vue";
 import Input from "@/components/ui/input.vue";
 import Toggle from "@/components/ui/toggle.vue";
 import ConfirmDialog from "@/components/shared/ConfirmDialog.vue";
+import MobileActionSheet, {
+  type MobileActionSheetItem,
+} from "@/components/shared/MobileActionSheet.vue";
+import { useMobileLayout } from "@/hooks/useMobileLayout";
 import {
   SCHEDULE_PRIORITIES,
   SCHEDULE_PRIORITY_LABELS,
@@ -14,6 +18,7 @@ import {
   sortTasks,
 } from "@/lib/schedule";
 import { SCHEDULE_TASK_LIMIT, SCHEDULE_TITLE_LIMIT } from "@/lib/scheduleState";
+import { cn } from "@/lib/utils";
 import { useScheduleStore } from "@/stores/schedule";
 import { useToastStore } from "@/stores/toast";
 import type { SchedulePriority, ScheduleTask } from "@/types";
@@ -31,6 +36,11 @@ const PRIORITY_CLASS: Record<SchedulePriority, string> = {
   low: "bg-muted text-secondary-foreground/75",
 };
 
+const MOBILE_TASK_ACTIONS: MobileActionSheetItem[] = [
+  { key: "edit", label: "编辑任务", icon: Pencil },
+  { key: "delete", label: "删除任务", icon: Trash, danger: true },
+];
+
 const props = defineProps<{ todayKey: string }>();
 const sectionRef = ref<HTMLElement | null>(null);
 const filterGroupRef = ref<HTMLElement | null>(null);
@@ -38,6 +48,7 @@ const newTitleInputRef = ref<InstanceType<typeof Input> | null>(null);
 const editTitleInputRef = ref<InstanceType<typeof Input> | null>(null);
 const addErrorId = useId();
 const editErrorId = useId();
+const isMobileLayout = useMobileLayout();
 const scheduleStore = useScheduleStore();
 const toast = useToastStore().push;
 
@@ -53,7 +64,16 @@ const editDueDate = ref("");
 const editPriority = ref<SchedulePriority>("medium");
 const editError = ref("");
 const pendingDelete = ref<ScheduleTask | null>(null);
+const mobileActionOpen = ref(false);
+const mobileActionTask = ref<ScheduleTask | null>(null);
 let editTrigger: HTMLElement | null = null;
+let mobileActionTrigger: HTMLElement | null = null;
+let pendingMobileAction: {
+  key: string;
+  task: ScheduleTask;
+  trigger: HTMLElement | null;
+} | null = null;
+let deleteTrigger: HTMLElement | null = null;
 
 const counts = computed(() => {
   const done = scheduleStore.tasks.filter((task) => task.completed).length;
@@ -82,6 +102,7 @@ watch(
   () => {
     cancelEdit(false);
     pendingDelete.value = null;
+    deleteTrigger = null;
     addError.value = "";
     editError.value = "";
   },
@@ -125,14 +146,71 @@ function addTask() {
   void nextTick(() => newTitleInputRef.value?.focus());
 }
 
-function startEdit(task: ScheduleTask) {
-  editTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+function startEdit(task: ScheduleTask, triggerOverride?: HTMLElement | null) {
+  editTrigger =
+    triggerOverride ??
+    (document.activeElement instanceof HTMLElement ? document.activeElement : null);
   editingId.value = task.id;
   editTitle.value = task.title;
   editDueDate.value = task.dueDate;
   editPriority.value = task.priority;
   editError.value = "";
-  void nextTick(() => editTitleInputRef.value?.focus());
+  if (triggerOverride) {
+    window.setTimeout(() => editTitleInputRef.value?.focus(), 0);
+  } else {
+    void nextTick(() => editTitleInputRef.value?.focus());
+  }
+}
+
+function openMobileTaskActions(task: ScheduleTask, mouseEvent: MouseEvent) {
+  const target = mouseEvent.currentTarget;
+  mobileActionTrigger =
+    target instanceof HTMLElement ? target : (document.activeElement as HTMLElement | null);
+  mobileActionTask.value = task;
+  pendingMobileAction = null;
+  mobileActionOpen.value = true;
+}
+
+function selectMobileTaskAction(key: string) {
+  const task = mobileActionTask.value;
+  if (!task) return;
+  pendingMobileAction = { key, task, trigger: mobileActionTrigger };
+  mobileActionTrigger = null;
+  mobileActionOpen.value = false;
+}
+
+function handleMobileActionAfterLeave() {
+  const pending = pendingMobileAction;
+  pendingMobileAction = null;
+  mobileActionTask.value = null;
+  if (!pending) {
+    if (mobileActionTrigger?.isConnected) mobileActionTrigger.focus();
+    mobileActionTrigger = null;
+    return;
+  }
+  if (pending.key === "edit") startEdit(pending.task, pending.trigger);
+  else if (pending.key === "delete") requestDelete(pending.task, pending.trigger);
+}
+
+function requestDelete(task: ScheduleTask, trigger?: HTMLElement | null) {
+  deleteTrigger =
+    trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  pendingDelete.value = task;
+}
+
+function requestDeleteFromClick(task: ScheduleTask, mouseEvent: MouseEvent) {
+  const target = mouseEvent.currentTarget;
+  requestDelete(task, target instanceof HTMLElement ? target : null);
+}
+
+function cancelDelete() {
+  pendingDelete.value = null;
+}
+
+function restoreDeleteFocus() {
+  const trigger = deleteTrigger;
+  deleteTrigger = null;
+  if (trigger?.isConnected) trigger.focus();
 }
 
 function cancelEdit(restoreFocus = true) {
@@ -197,8 +275,9 @@ function focusAvailableTaskControl() {
   }
   const root = sectionRef.value;
   const nextTarget =
-    root?.querySelector<HTMLElement>('button[aria-label^="编辑任务："]') ??
-    root?.querySelector<HTMLElement>('[role="checkbox"]');
+    root?.querySelector<HTMLElement>(
+      'button[aria-label^="编辑任务："], button[aria-label^="任务操作："]',
+    ) ?? root?.querySelector<HTMLElement>('[role="checkbox"]');
   if (nextTarget) {
     nextTarget.focus();
     return;
@@ -215,6 +294,7 @@ function confirmDelete() {
   if (!target) return;
   if (editingId.value === target.id) cancelEdit(false);
   scheduleStore.removeTask(target.id);
+  deleteTrigger = null;
   pendingDelete.value = null;
   toast("已删除任务");
   focusAfterDelete();
@@ -238,7 +318,14 @@ function dueClass(task: ScheduleTask): string {
 </script>
 
 <template>
-  <section ref="sectionRef" class="min-w-0 rounded-lg border border-border bg-card p-4">
+  <section
+    ref="sectionRef"
+    :class="
+      isMobileLayout
+        ? 'min-w-0 rounded-2xl border border-border/60 bg-card p-3.5'
+        : 'min-w-0 rounded-lg border border-border bg-card p-4'
+    "
+  >
     <div class="flex flex-wrap items-start justify-between gap-2">
       <div>
         <h3 class="m-0 text-sm font-semibold">任务清单</h3>
@@ -295,7 +382,9 @@ function dueClass(task: ScheduleTask): string {
         <Button
           size="sm"
           type="submit"
-          class="justify-self-end sm:justify-self-auto"
+          :class="
+            cn('justify-self-end sm:justify-self-auto', isMobileLayout && '!h-9 px-3 text-xs')
+          "
           :disabled="!newTitle.trim()"
         >
           <Plus class="size-3.5" aria-hidden="true" />
@@ -309,13 +398,23 @@ function dueClass(task: ScheduleTask): string {
 
     <form
       v-else
-      class="mt-3 flex flex-col gap-2 rounded-lg border border-border bg-background p-3"
+      :class="
+        isMobileLayout
+          ? 'mt-3 flex flex-col gap-2 rounded-xl border border-border/60 bg-muted/30 p-3'
+          : 'mt-3 flex flex-col gap-2 rounded-lg border border-border bg-background p-3'
+      "
       :aria-describedby="editError ? editErrorId : undefined"
       @submit.prevent="saveEdit"
     >
       <div class="flex items-center justify-between gap-2">
         <h4 class="m-0 text-xs font-medium">编辑任务</h4>
-        <Button size="icon-sm" variant="ghost" title="取消编辑" @click="cancelEdit()">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          title="取消编辑"
+          :class="isMobileLayout ? '!size-8' : undefined"
+          @click="cancelEdit()"
+        >
           <X class="size-3.5" aria-hidden="true" />
         </Button>
       </div>
@@ -360,16 +459,52 @@ function dueClass(task: ScheduleTask): string {
         {{ editError }}
       </p>
       <div class="flex justify-end gap-2">
-        <Button size="sm" variant="outline" @click="cancelEdit()">取消</Button>
-        <Button size="sm" type="submit">保存修改</Button>
+        <Button
+          size="sm"
+          variant="outline"
+          :class="isMobileLayout ? '!h-9 px-3 text-xs' : undefined"
+          @click="cancelEdit()"
+        >
+          取消
+        </Button>
+        <Button size="sm" type="submit" :class="isMobileLayout ? '!h-9 px-3 text-xs' : undefined">
+          保存修改
+        </Button>
       </div>
     </form>
 
     <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
-      <div ref="filterGroupRef" role="group" aria-label="任务筛选" class="flex flex-wrap gap-1">
-        <Toggle :active="filter === 'all'" @click="filter = 'all'">全部</Toggle>
-        <Toggle :active="filter === 'active'" @click="filter = 'active'">待办</Toggle>
-        <Toggle :active="filter === 'done'" @click="filter = 'done'">已完成</Toggle>
+      <div
+        ref="filterGroupRef"
+        role="group"
+        aria-label="任务筛选"
+        :class="
+          isMobileLayout
+            ? 'no-scrollbar flex max-w-full flex-nowrap gap-1 overflow-x-auto'
+            : 'flex flex-wrap gap-1'
+        "
+      >
+        <Toggle
+          :active="filter === 'all'"
+          :class="isMobileLayout ? 'shrink-0' : undefined"
+          @click="filter = 'all'"
+        >
+          全部
+        </Toggle>
+        <Toggle
+          :active="filter === 'active'"
+          :class="isMobileLayout ? 'shrink-0' : undefined"
+          @click="filter = 'active'"
+        >
+          待办
+        </Toggle>
+        <Toggle
+          :active="filter === 'done'"
+          :class="isMobileLayout ? 'shrink-0' : undefined"
+          @click="filter = 'done'"
+        >
+          已完成
+        </Toggle>
       </div>
     </div>
 
@@ -381,7 +516,11 @@ function dueClass(task: ScheduleTask): string {
       <li
         v-for="task in visibleTasks"
         :key="task.id"
-        class="flex min-w-0 items-start gap-2.5 rounded-md border border-border bg-background p-2.5"
+        :class="
+          isMobileLayout
+            ? 'flex min-w-0 items-start gap-2 rounded-xl border border-border/60 bg-muted/30 p-3'
+            : 'flex min-w-0 items-start gap-2.5 rounded-md border border-border bg-background p-2.5'
+        "
       >
         <button
           type="button"
@@ -390,20 +529,33 @@ function dueClass(task: ScheduleTask): string {
           :aria-label="
             task.completed ? `标记为未完成：${task.title}` : `标记为已完成：${task.title}`
           "
-          class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors"
-          :class="
-            task.completed
-              ? 'border-primary bg-primary text-primary-foreground'
-              : 'border-muted-foreground text-primary hover:border-primary hover:bg-accent'
-          "
+          class="flex shrink-0 items-center justify-center"
+          :class="isMobileLayout ? '!size-10 -ml-1 -mt-1' : 'mt-0.5 size-5'"
           @click="toggleTask(task)"
         >
-          <Check v-if="task.completed" class="size-3.5" aria-hidden="true" />
+          <span
+            class="flex items-center justify-center rounded-md border transition-colors"
+            :class="[
+              isMobileLayout ? 'size-6' : 'size-5',
+              task.completed
+                ? 'border-primary bg-primary text-primary-foreground'
+                : 'border-muted-foreground text-primary hover:border-primary hover:bg-accent',
+            ]"
+          >
+            <Check
+              v-if="task.completed"
+              :class="isMobileLayout ? 'size-4' : 'size-3.5'"
+              aria-hidden="true"
+            />
+          </span>
         </button>
         <div class="min-w-0 flex-1">
           <p
-            class="m-0 break-words text-xs font-medium leading-relaxed"
-            :class="task.completed ? 'text-muted-foreground line-through' : 'text-foreground'"
+            class="m-0 break-words font-medium leading-relaxed"
+            :class="[
+              isMobileLayout ? 'text-sm' : 'text-xs',
+              task.completed ? 'text-muted-foreground line-through' : 'text-foreground',
+            ]"
           >
             {{ task.title }}
           </p>
@@ -416,7 +568,18 @@ function dueClass(task: ScheduleTask): string {
             </span>
           </div>
         </div>
-        <div class="flex shrink-0 items-center gap-0.5">
+        <div v-if="isMobileLayout" class="flex shrink-0 items-center">
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            :title="`任务操作：${task.title}`"
+            class="!size-10"
+            @click="openMobileTaskActions(task, $event)"
+          >
+            <Dots class="size-[18px]" aria-hidden="true" />
+          </Button>
+        </div>
+        <div v-else class="flex shrink-0 items-center gap-0.5">
           <Button
             size="icon-sm"
             variant="ghost"
@@ -430,7 +593,7 @@ function dueClass(task: ScheduleTask): string {
             variant="ghost"
             tone="destructive"
             :title="`删除任务：${task.title}`"
-            @click="pendingDelete = task"
+            @click="requestDeleteFromClick(task, $event)"
           >
             <Trash class="size-3.5" aria-hidden="true" />
           </Button>
@@ -439,10 +602,21 @@ function dueClass(task: ScheduleTask): string {
     </ul>
     <p
       v-else
-      class="m-0 mt-3 rounded-md border border-dashed border-border p-4 text-center text-xs text-muted-foreground"
+      class="m-0 mt-3 rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground"
     >
       {{ emptyLabel }}
     </p>
+
+    <MobileActionSheet
+      v-if="isMobileLayout"
+      :open="mobileActionOpen"
+      title="任务操作"
+      :description="mobileActionTask?.title"
+      :actions="MOBILE_TASK_ACTIONS"
+      @update:open="mobileActionOpen = $event"
+      @select="selectMobileTaskAction"
+      @after-leave="handleMobileActionAfterLeave"
+    />
 
     <ConfirmDialog
       :open="pendingDelete !== null"
@@ -453,7 +627,8 @@ function dueClass(task: ScheduleTask): string {
       confirm-text="删除"
       destructive
       @confirm="confirmDelete"
-      @cancel="pendingDelete = null"
+      @cancel="cancelDelete"
+      @after-leave="restoreDeleteFocus"
     />
   </section>
 </template>

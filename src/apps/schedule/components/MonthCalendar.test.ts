@@ -27,11 +27,13 @@ describe("MonthCalendar", () => {
 
     await selected.trigger("keydown", { key: "ArrowRight" });
     expect(wrapper.emitted("update:selectedDate")?.at(-1)).toEqual(["2026-12-19"]);
+    expect(wrapper.emitted("select-date")).toBeUndefined();
     await selected.trigger("keydown", { key: "ArrowDown" });
     expect(wrapper.emitted("update:selectedDate")?.at(-1)).toEqual(["2026-12-25"]);
 
     await wrapper.get('button[aria-label^="2026年12月17日"]').trigger("click");
     expect(wrapper.emitted("update:selectedDate")?.at(-1)).toEqual(["2026-12-17"]);
+    expect(wrapper.emitted("select-date")?.at(-1)).toEqual(["2026-12-17"]);
 
     await wrapper.get('button[aria-label="下个月"]').trigger("click");
     expect(wrapper.emitted("update:selectedDate")?.at(-1)).toEqual(["2027-01-18"]);

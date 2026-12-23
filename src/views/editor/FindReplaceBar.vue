@@ -18,6 +18,7 @@ import Toggle from "@/components/ui/toggle.vue";
 import { setRuleApplyListener } from "@/lib/editorBridge";
 import { applyReplacementsResult, computeReplacement } from "@/lib/replace";
 import { useDebounce } from "@/hooks/useDebounce";
+import { useMobileLayout } from "@/hooks/useMobileLayout";
 import type {
   EditorDecoration,
   EditorDecorationsCollection,
@@ -67,6 +68,7 @@ const currentRef = ref(0);
 const rulesStore = useRulesStore();
 const settingsStore = useSettingsStore();
 const toast = useToastStore().push;
+const isMobile = useMobileLayout();
 
 const ruleSelectOptions = computed(() =>
   rulesStore.rules.map((rule) => ({ label: rule.name, value: rule.id })),
@@ -315,9 +317,23 @@ defineExpose({ open });
 <template>
   <div
     data-ww-group="find"
-    class="flex min-w-min flex-[1_1_15rem] flex-nowrap items-center gap-1.5"
+    :class="
+      isMobile
+        ? 'grid w-full min-w-0 grid-cols-[1fr_auto] items-center gap-2'
+        : 'flex min-w-min flex-[1_1_15rem] flex-nowrap items-center gap-1.5'
+    "
   >
-    <div data-ww-input-box class="relative min-w-[6rem] flex-1 basis-0">
+    <h3 v-if="isMobile" class="col-start-1 row-start-1 m-0 text-xs font-semibold text-foreground">
+      查找
+    </h3>
+    <div
+      data-ww-input-box
+      :class="
+        isMobile
+          ? 'relative col-span-2 row-start-2 min-w-0'
+          : 'relative min-w-[6rem] flex-1 basis-0'
+      "
+    >
       <Input
         ref="findInputRef"
         v-model="find"
@@ -361,40 +377,51 @@ defineExpose({ open });
     <div
       v-if="editorToolbarVisible('find-options')"
       data-ww-item="find-options"
-      class="relative z-10 flex shrink-0 items-center gap-1.5"
+      :class="
+        isMobile
+          ? 'relative z-10 col-span-2 row-start-3 flex items-center gap-1.5'
+          : 'relative z-10 flex shrink-0 items-center gap-1.5'
+      "
     >
       <Toggle
         :active="isRegex"
-        icon-only
+        :icon-only="!isMobile"
         title="正则表达式"
         @click="isRegex = !isRegex"
         class="shrink-0"
       >
         <Braces />
+        <span v-if="isMobile">正则</span>
       </Toggle>
       <Toggle
         :active="matchCase"
-        icon-only
+        :icon-only="!isMobile"
         title="区分大小写"
         @click="matchCase = !matchCase"
         class="shrink-0"
       >
         <LetterCase />
+        <span v-if="isMobile">大小写</span>
       </Toggle>
       <Toggle
         :active="highlightAll"
-        icon-only
+        :icon-only="!isMobile"
         title="全部高亮"
         @click="highlightAll = !highlightAll"
         class="shrink-0"
       >
         <Highlight />
+        <span v-if="isMobile">高亮</span>
       </Toggle>
     </div>
     <div
       v-if="editorToolbarVisible('find-navigation')"
       data-ww-item="find-navigation"
-      class="relative z-10 flex shrink-0 items-center gap-1.5"
+      :class="
+        isMobile
+          ? 'relative z-10 col-start-2 row-start-1 flex shrink-0 items-center justify-self-end gap-1.5'
+          : 'relative z-10 flex shrink-0 items-center gap-1.5'
+      "
     >
       <Button
         variant="outline"
@@ -419,7 +446,15 @@ defineExpose({ open });
     </div>
   </div>
 
-  <div data-ww-group="replace" class="flex min-w-min flex-[1_1_14rem] items-center gap-1.5">
+  <div
+    data-ww-group="replace"
+    :class="
+      isMobile
+        ? 'flex w-full min-w-0 flex-wrap items-center gap-2'
+        : 'flex min-w-min flex-[1_1_14rem] items-center gap-1.5'
+    "
+  >
+    <h3 v-if="isMobile" class="m-0 w-full text-xs font-semibold text-foreground">替换</h3>
     <div data-ww-input-box class="relative min-w-[6rem] flex-1 basis-0">
       <Input
         v-model="replace"
@@ -445,51 +480,58 @@ defineExpose({ open });
       :node-props="ruleNodeProps"
       :input-props="ruleSelectInputProps"
       class="ww-control-text shrink-0"
-      style="width: 7rem"
+      :style="{ width: '7rem' }"
       @update:value="selectRule"
       @update:show="(show: boolean) => (ruleSelectOpen = show)"
     />
   </div>
 
   <div
-    v-if="editorToolbarVisible('replace-actions')"
+    v-if="editorToolbarVisible('replace-actions') || editorToolbarVisible('replace-manage')"
     data-ww-group="replace-actions"
-    data-ww-item="replace-actions"
-    class="flex shrink-0 items-center gap-1.5"
+    :data-ww-item="editorToolbarVisible('replace-actions') ? 'replace-actions' : undefined"
+    :class="isMobile ? 'flex w-full items-center gap-2' : 'flex shrink-0 items-center gap-1.5'"
   >
+    <template v-if="editorToolbarVisible('replace-actions')">
+      <Button
+        size="sm"
+        variant="secondary"
+        :class="isMobile ? '!h-9 flex-1 px-3 text-xs' : 'h-7 shrink-0 px-2'"
+        title="替换当前匹配"
+        tooltip
+        @click="replaceOne"
+      >
+        <ArrowRight class="size-3.5" />
+        <span :class="isMobile ? '' : 'max-[1700px]:sr-only'">替换</span>
+      </Button>
+      <Button
+        size="sm"
+        :class="isMobile ? '!h-9 flex-1 px-3 text-xs' : 'h-7 shrink-0 px-2'"
+        title="全部替换"
+        tooltip
+        @click="replaceAll"
+      >
+        <Replace class="size-3.5" />
+        <span :class="isMobile ? '' : 'max-[1700px]:sr-only'">全部替换</span>
+      </Button>
+    </template>
     <Button
-      size="sm"
-      variant="secondary"
-      class="h-7 shrink-0 px-2"
-      title="替换当前匹配"
-      tooltip
-      @click="replaceOne"
+      v-if="editorToolbarVisible('replace-manage')"
+      data-ww-item="replace-manage"
+      variant="outline"
+      size="icon-sm"
+      :class="isMobile ? '!size-9 shrink-0' : 'shrink-0'"
+      title="管理替换规则"
+      @click="
+        () => {
+          ruleDraft = find.trim() ? { find, replace, isRegex, matchCase } : null;
+          rulesOpen = true;
+        }
+      "
     >
-      <ArrowRight class="size-3" />
-      <span class="max-[1700px]:sr-only">替换</span>
-    </Button>
-    <Button size="sm" class="h-7 shrink-0 px-2" title="全部替换" tooltip @click="replaceAll">
-      <Replace class="size-3" />
-      <span class="max-[1700px]:sr-only">全部替换</span>
+      <Settings />
     </Button>
   </div>
-
-  <Button
-    v-if="editorToolbarVisible('replace-manage')"
-    data-ww-item="replace-manage"
-    variant="outline"
-    size="icon-sm"
-    class="shrink-0"
-    title="管理替换规则"
-    @click="
-      () => {
-        ruleDraft = find.trim() ? { find, replace, isRegex, matchCase } : null;
-        rulesOpen = true;
-      }
-    "
-  >
-    <Settings />
-  </Button>
 
   <p v-if="findError" role="alert" class="basis-full text-xs text-destructive">
     正则表达式无效，请检查语法

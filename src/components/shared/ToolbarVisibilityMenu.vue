@@ -20,11 +20,15 @@ const props = withDefaults(
     defaultHiddenIds?: string[];
     title?: string;
     triggerVariant?: "ghost" | "outline";
+    triggerLabel?: string;
+    triggerClass?: string;
   }>(),
   {
     defaultHiddenIds: () => [],
     title: "自定义工具栏",
     triggerVariant: "ghost",
+    triggerLabel: undefined,
+    triggerClass: undefined,
   },
 );
 
@@ -71,6 +75,7 @@ function handleShowChange(show: boolean) {
 function handleMenuKeydown(event: KeyboardEvent) {
   if (event.key !== "Escape") return;
   event.preventDefault();
+  event.stopPropagation();
   handleShowChange(false);
   void nextTick(() => triggerRef.value?.querySelector<HTMLButtonElement>("button")?.focus());
 }
@@ -103,14 +108,16 @@ onBeforeUnmount(() => document.removeEventListener("pointerdown", handleDocument
   <span ref="triggerRef" class="inline-flex">
     <Button
       :variant="props.triggerVariant"
-      size="icon-sm"
+      :size="props.triggerLabel ? 'sm' : 'icon-sm'"
       :title="props.title"
+      :aria-label="props.triggerLabel ?? undefined"
       aria-haspopup="dialog"
       :aria-expanded="open"
-      class="shrink-0"
+      :class="[props.triggerLabel ? 'h-7 shrink-0 gap-1 px-2' : 'shrink-0', props.triggerClass]"
       @click="toggleMenu"
     >
       <AdjustmentsHorizontal class="size-4" />
+      <span v-if="props.triggerLabel">{{ props.triggerLabel }}</span>
     </Button>
   </span>
 

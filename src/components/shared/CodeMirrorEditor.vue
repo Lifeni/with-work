@@ -57,5 +57,5 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="host" class="h-full w-full overflow-hidden" />
+  <div ref="host" class="h-full min-h-0 w-full flex-1 overflow-hidden" />
 </template>

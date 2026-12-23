@@ -121,7 +121,7 @@ describe("随机工具视图", () => {
     await clickButton(pick, "抽取");
     await clickButton(shuffle, "开始洗牌");
     await nextTick();
-    expect(numbers.text()).toContain("随机数字 · 1 个");
+    expect(numbers.text()).toContain("数字 · 1 个");
     expect(pick.text()).toContain("本次抽中");
     expect(shuffle.find("ol").exists()).toBe(true);
 
@@ -131,7 +131,7 @@ describe("随机工具视图", () => {
 
     store.replaceAll(createDefaultRandomState());
     await nextTick();
-    expect(numbers.text()).not.toContain("随机数字 · 1 个");
+    expect(numbers.text()).not.toContain("数字 · 1 个");
     expect(numbers.text()).toContain("结果会显示在这里。");
     expect(pick.text()).not.toContain("本次抽中");
     expect(shuffle.find("ol").exists()).toBe(false);

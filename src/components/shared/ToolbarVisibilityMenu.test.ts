@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { mount } from "@vue/test-utils";
 import { NPopover } from "naive-ui";
 import { nextTick } from "vue";
@@ -100,13 +100,33 @@ describe("ToolbarVisibilityMenu", () => {
     const wrapper = await mountOpen();
     expect(document.activeElement?.getAttribute("role")).toBe("checkbox");
 
+    const documentKeydown = vi.fn();
+    document.addEventListener("keydown", documentKeydown);
     const menu = document.body.querySelector<HTMLElement>('[role="dialog"]');
     menu?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     await nextTick();
     await nextTick();
 
+    expect(documentKeydown).not.toHaveBeenCalled();
+    document.removeEventListener("keydown", documentKeydown);
     expect(wrapper.get('[aria-label="自定义工具栏"]').attributes("aria-expanded")).toBe("false");
     expect(document.activeElement).toBe(wrapper.get('[aria-label="自定义工具栏"]').element);
+    wrapper.unmount();
+  });
+
+  it("自定义触发文字时以可见文字作为可访问名称，标题保留完整说明", () => {
+    const wrapper = mount(ToolbarVisibilityMenu, {
+      props: {
+        groups,
+        hiddenIds: [],
+        triggerLabel: "显示项目",
+        title: "自定义查找与工具栏",
+      },
+    });
+
+    const trigger = wrapper.get('button[aria-label="显示项目"]');
+    expect(trigger.text()).toContain("显示项目");
+    expect(trigger.attributes("title")).toBe("自定义查找与工具栏");
     wrapper.unmount();
   });
 

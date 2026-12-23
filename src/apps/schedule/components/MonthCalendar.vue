@@ -3,6 +3,7 @@ import { computed, nextTick, ref } from "vue";
 import { ChevronLeft, ChevronRight } from "@vicons/tabler";
 import Button from "@/components/ui/button.vue";
 import TooltipIconButton from "@/components/ui/tooltip-icon-button.vue";
+import { useMobileLayout } from "@/hooks/useMobileLayout";
 import {
   buildMonthCells,
   formatDateLabel,
@@ -10,6 +11,7 @@ import {
   shiftDateKeyByMonth,
   type CalendarCell,
 } from "@/lib/schedule";
+import { cn } from "@/lib/utils";
 import type { ScheduleEvent } from "@/types";
 
 const props = defineProps<{
@@ -20,9 +22,11 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   "update:selectedDate": [value: string];
+  "select-date": [value: string];
 }>();
 
 const WEEKDAYS = ["一", "二", "三", "四", "五", "六", "日"] as const;
+const isMobileLayout = useMobileLayout();
 const gridRef = ref<HTMLElement | null>(null);
 const cells = computed(() => buildMonthCells(props.selectedDate));
 const monthLabel = computed(() => formatMonthLabel(props.selectedDate));
@@ -40,6 +44,7 @@ function eventCount(dateKey: string): number {
 
 function selectDate(dateKey: string) {
   emit("update:selectedDate", dateKey);
+  emit("select-date", dateKey);
 }
 
 function onCellKeydown(event: KeyboardEvent, cell: CalendarCell) {
@@ -82,7 +87,7 @@ function shiftMonth(delta: number) {
 }
 
 function goToday() {
-  emit("update:selectedDate", props.todayKey);
+  selectDate(props.todayKey);
 }
 
 function dayAriaLabel(cell: CalendarCell): string {
@@ -105,23 +110,43 @@ function cellClass(cell: CalendarCell): string {
 </script>
 
 <template>
-  <section class="min-w-0 rounded-lg border border-border bg-card p-4">
+  <section
+    class="min-w-0"
+    :class="isMobileLayout ? 'bg-card' : 'rounded-lg border border-border bg-card p-4'"
+  >
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-2">
         <h3 class="m-0 text-sm font-semibold">{{ monthLabel }}</h3>
-        <Button size="sm" variant="outline" @click="goToday">今天</Button>
+        <Button
+          size="sm"
+          variant="outline"
+          :class="isMobileLayout ? '!h-8 px-2.5 text-xs' : undefined"
+          @click="goToday"
+        >
+          今天
+        </Button>
       </div>
       <div class="flex items-center gap-1">
         <TooltipIconButton
           title="上个月"
-          class="size-7 rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+          :class="
+            cn(
+              'rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground',
+              isMobileLayout ? '!size-9' : 'size-7',
+            )
+          "
           @click="shiftMonth(-1)"
         >
           <ChevronLeft class="size-4" aria-hidden="true" />
         </TooltipIconButton>
         <TooltipIconButton
           title="下个月"
-          class="size-7 rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground"
+          :class="
+            cn(
+              'rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground',
+              isMobileLayout ? '!size-9' : 'size-7',
+            )
+          "
           @click="shiftMonth(1)"
         >
           <ChevronRight class="size-4" aria-hidden="true" />
@@ -130,12 +155,17 @@ function cellClass(cell: CalendarCell): string {
     </div>
 
     <div
-      class="mt-3 grid grid-cols-7 gap-1 text-center text-[11px] text-muted-foreground"
+      class="mt-3 grid grid-cols-7 gap-0 text-center text-[11px] text-muted-foreground min-[340px]:gap-1 sm:gap-1"
       aria-hidden="true"
     >
       <span v-for="weekday in WEEKDAYS" :key="weekday">{{ weekday }}</span>
     </div>
-    <div ref="gridRef" class="mt-1 grid grid-cols-7 gap-1" role="group" aria-label="月历">
+    <div
+      ref="gridRef"
+      class="mt-1 grid grid-cols-7 gap-0 min-[340px]:gap-1 sm:gap-1"
+      role="group"
+      aria-label="月历"
+    >
       <template v-for="(cell, index) in cells" :key="cell.dateKey || `blank-${index}`">
         <button
           v-if="cell.dateKey"
@@ -145,7 +175,7 @@ function cellClass(cell: CalendarCell): string {
           :aria-pressed="cell.dateKey === selectedDate"
           :aria-current="cell.dateKey === todayKey ? 'date' : undefined"
           :aria-label="dayAriaLabel(cell)"
-          class="flex min-h-11 min-w-0 flex-col items-center justify-start gap-1 rounded-md border px-0.5 pb-1 pt-1.5 text-xs transition-colors sm:min-h-12"
+          class="flex min-h-11 min-w-0 flex-col items-center justify-start gap-1 rounded-lg border px-0.5 pb-1 pt-1.5 text-xs transition-colors sm:min-h-12"
           :class="cellClass(cell)"
           @click="selectDate(cell.dateKey)"
           @keydown="onCellKeydown($event, cell)"

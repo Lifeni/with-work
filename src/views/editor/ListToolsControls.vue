@@ -23,6 +23,7 @@ import { joinText } from "@/lib/join";
 import type { EditorDocument, EditorInstance, EditorSelection } from "@/lib/editor/types";
 import { applySortTemplate, sortAlphabetical } from "@/lib/sort";
 import { splitLines, splitText, type SplitDelimiter } from "@/lib/split";
+import { useMobileLayout } from "@/hooks/useMobileLayout";
 import { useSettingsStore } from "@/stores/settings";
 import { useTemplatesStore } from "@/stores/templates";
 import { useToastStore } from "@/stores/toast";
@@ -33,6 +34,7 @@ interface Props {
 
 const props = defineProps<Props>();
 const settingsStore = useSettingsStore();
+const isMobile = useMobileLayout();
 const templatesStore = useTemplatesStore();
 const toast = useToastStore().push;
 const delimiter = ref<SplitDelimiter>("auto");
@@ -252,8 +254,13 @@ function runSort() {
   <div
     v-if="editorToolbarVisible('split-join')"
     data-ww-group="split-join"
-    class="flex shrink-0 items-center gap-1.5"
+    :class="
+      isMobile
+        ? 'flex w-full min-w-0 flex-wrap items-center gap-2'
+        : 'flex shrink-0 items-center gap-1.5'
+    "
   >
+    <h3 v-if="isMobile" class="m-0 w-full text-xs font-semibold text-foreground">分割与组合</h3>
     <NDropdown
       trigger="click"
       size="small"
@@ -268,13 +275,13 @@ function runSort() {
         <Button
           variant="outline"
           size="sm"
-          class="h-7 gap-1 px-2"
+          :class="isMobile ? '!h-9 gap-1 px-3 text-xs' : 'h-7 gap-1 px-2'"
           aria-label="选择分隔符"
           aria-haspopup="menu"
           :aria-expanded="delimiterMenuOpen"
           :title="`分隔符：${delimiterOption.label}`"
         >
-          <span>{{ delimiterOption.shortLabel }}</span>
+          <span>{{ isMobile ? delimiterOption.label : delimiterOption.shortLabel }}</span>
           <ChevronDown class="size-3" />
         </Button>
       </span>
@@ -282,90 +289,107 @@ function runSort() {
     <Button
       size="sm"
       variant="secondary"
-      class="h-7 shrink-0 px-2"
+      :class="isMobile ? '!h-9 flex-1 px-3 text-xs' : 'h-7 shrink-0 px-2'"
       title="分割"
       tooltip
       @click="runSplit"
     >
-      <Scissors class="size-3" />
-      <span class="max-[1700px]:sr-only">分割</span>
+      <Scissors class="size-3.5" />
+      <span :class="isMobile ? '' : 'max-[1700px]:sr-only'">分割</span>
     </Button>
     <Button
       size="sm"
       variant="secondary"
-      class="h-7 shrink-0 px-2"
+      :class="isMobile ? '!h-9 flex-1 px-3 text-xs' : 'h-7 shrink-0 px-2'"
       title="组合"
       tooltip
       @click="runJoin"
     >
-      <ArrowsJoin class="size-3" />
-      <span class="max-[1700px]:sr-only">组合</span>
+      <ArrowsJoin class="size-3.5" />
+      <span :class="isMobile ? '' : 'max-[1700px]:sr-only'">组合</span>
     </Button>
     <Input
       v-if="delimiter === 'custom'"
       v-model="customRegex"
       aria-label="自定义分隔符正则"
       placeholder="分隔正则"
-      class="w-24 shrink-0 font-mono"
+      :class="isMobile ? 'w-full font-mono' : 'w-24 shrink-0 font-mono'"
     />
   </div>
 
   <div
-    v-if="editorToolbarVisible('sort-rules')"
+    v-if="editorToolbarVisible('sort-rules') || editorToolbarVisible('sort-manage')"
     data-ww-group="sort"
-    class="flex shrink-0 items-center gap-1.5"
+    :class="
+      isMobile
+        ? 'grid w-full min-w-0 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2'
+        : 'flex shrink-0 items-center gap-1.5'
+    "
   >
-    <NSelect
-      size="small"
-      menu-size="small"
-      bordered
-      clearable
-      filterable
-      placeholder="排序模板"
-      :value="templateSelect"
-      :options="templateSelectOptions"
-      :consistent-menu-width="false"
-      :menu-props="TEMPLATE_SELECT_MENU_PROPS"
-      :node-props="templateNodeProps"
-      :input-props="templateSelectInputProps"
-      class="ww-control-text shrink-0"
-      style="width: 7rem"
-      @update:value="selectTemplate"
-      @update:show="(show: boolean) => (templateSelectOpen = show)"
-    />
-    <Toggle
-      :active="prefixMatch"
-      icon-only
-      @click="prefixMatch = !prefixMatch"
-      title="开头匹配：文本以模板列表项开头即算匹配"
+    <h3
+      v-if="isMobile"
+      class="col-span-2 col-start-1 row-start-1 m-0 text-xs font-semibold text-foreground"
     >
-      <ArrowBigUpLine class="size-3.5" />
-    </Toggle>
+      排序
+    </h3>
+    <template v-if="editorToolbarVisible('sort-rules')">
+      <NSelect
+        size="small"
+        menu-size="small"
+        bordered
+        clearable
+        filterable
+        placeholder="排序模板"
+        :value="templateSelect"
+        :options="templateSelectOptions"
+        :consistent-menu-width="false"
+        :menu-props="TEMPLATE_SELECT_MENU_PROPS"
+        :node-props="templateNodeProps"
+        :input-props="templateSelectInputProps"
+        :class="
+          isMobile
+            ? 'ww-control-text col-start-1 row-start-2 w-full min-w-0'
+            : 'ww-control-text shrink-0'
+        "
+        :style="isMobile ? undefined : { width: '7rem' }"
+        @update:value="selectTemplate"
+        @update:show="(show: boolean) => (templateSelectOpen = show)"
+      />
+      <Toggle
+        :active="prefixMatch"
+        :icon-only="!isMobile"
+        @click="prefixMatch = !prefixMatch"
+        title="开头匹配：文本以模板列表项开头即算匹配"
+        :class="isMobile ? 'col-start-2 row-start-2 shrink-0' : 'shrink-0'"
+      >
+        <ArrowBigUpLine class="size-3.5" />
+        <span v-if="isMobile">开头</span>
+      </Toggle>
+      <Button
+        size="sm"
+        variant="secondary"
+        :class="isMobile ? 'col-start-3 row-start-2 !h-9 px-3 text-xs' : 'h-7 shrink-0 px-2'"
+        title="排序"
+        tooltip
+        @click="runSort"
+      >
+        <ListNumbers class="size-3.5" />
+        <span :class="isMobile ? '' : 'max-[1700px]:sr-only'">排序</span>
+      </Button>
+    </template>
     <Button
-      size="sm"
-      variant="secondary"
-      class="h-7 shrink-0 px-2"
-      title="排序"
-      tooltip
-      @click="runSort"
+      v-if="editorToolbarVisible('sort-manage')"
+      data-ww-group="sort-manage"
+      data-ww-item="sort-manage"
+      variant="outline"
+      size="icon-sm"
+      :class="isMobile ? 'col-start-3 row-start-1 !size-9 justify-self-end' : 'shrink-0'"
+      title="管理排序模板"
+      @click="templatesOpen = true"
     >
-      <ListNumbers class="size-3" />
-      <span class="max-[1700px]:sr-only">排序</span>
+      <Settings />
     </Button>
   </div>
-
-  <Button
-    v-if="editorToolbarVisible('sort-manage')"
-    data-ww-group="sort-manage"
-    data-ww-item="sort-manage"
-    variant="outline"
-    size="icon-sm"
-    class="shrink-0"
-    title="管理排序模板"
-    @click="templatesOpen = true"
-  >
-    <Settings />
-  </Button>
 
   <TemplatesDialog
     :open="templatesOpen"

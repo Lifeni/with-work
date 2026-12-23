@@ -52,7 +52,7 @@ test("工作区独立 ID 映射到 URL，并支持刷新与前进后退", async 
   await expect.poll(() => page.url()).toBe(secondUrl);
   await expect(secondTab).toHaveAttribute("aria-selected", "true");
 
-  await page.getByRole("link", { name: "文字处理" }).click();
+  await page.getByRole("link", { name: "文本" }).click();
   await expect.poll(() => page.url()).toBe(secondUrl);
   await expect(secondTab).toHaveAttribute("aria-selected", "true");
 });
@@ -650,4 +650,188 @@ test("编辑器可访问名称、Esc 临时退出焦点与 Shift+Tab 反缩进",
       page.evaluate(() => document.activeElement?.classList.contains("cm-content") ?? false),
     )
     .toBe(false);
+});
+
+test("手机端单栏编辑可在左右栏之间切换并保留各自内容", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const leftPane = page.locator('[data-ww-editor="left"]');
+  const rightPane = page.locator('[data-ww-editor="right"]');
+
+  await expect(page.getByRole("tab", { name: "左栏" })).toBeVisible();
+  await expect(leftPane).toBeVisible();
+  await expect(rightPane).toBeHidden();
+  await expect(page.locator(".cm-editor")).toHaveCount(2);
+
+  await page.getByRole("textbox", { name: "左侧编辑器" }).click();
+  await page.keyboard.insertText("左栏手机内容");
+  await expect(leftPane.locator(".cm-content")).toHaveText("左栏手机内容");
+
+  await page.getByRole("tab", { name: "右栏" }).click();
+  await expect(rightPane).toBeVisible();
+  await expect(leftPane).toBeHidden();
+  await expect(page.getByRole("tab", { name: "右栏" })).toHaveAttribute("aria-selected", "true");
+
+  await page.getByRole("textbox", { name: "右侧编辑器" }).click();
+  await page.keyboard.insertText("右栏手机内容");
+  await expect(rightPane.locator(".cm-content")).toHaveText("右栏手机内容");
+
+  await page.getByRole("tab", { name: "左栏" }).click();
+  await expect(leftPane).toBeVisible();
+  await expect(leftPane.locator(".cm-content")).toHaveText("左栏手机内容");
+  await page.getByRole("tab", { name: "右栏" }).click();
+  await expect(rightPane.locator(".cm-content")).toHaveText("右栏手机内容");
+});
+
+test("手机端可通过查找按钮或 Ctrl+F 打开查找与工具弹窗并聚焦查找框", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  const openFind = page.getByRole("button", { name: "查找", exact: true });
+  await expect(openFind).toBeVisible();
+  await expect(page.getByLabel("查找文本")).toHaveCount(0);
+
+  await openFind.click();
+  const dialog = page.getByRole("dialog", { name: "查找与工具" });
+  await expect(dialog).toBeVisible();
+  await expect(page.getByLabel("查找文本")).toBeVisible();
+  await expect(page.getByLabel("查找文本")).toBeFocused();
+  await expect(dialog.getByRole("button", { name: "替换当前匹配" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "全部替换" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "排序", exact: true })).toBeVisible();
+
+  await dialog.getByRole("button", { name: "显示项目" }).click();
+  const visibilityMenu = page.getByRole("dialog", { name: "工具栏显示项" });
+  await expect(visibilityMenu).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(visibilityMenu).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+
+  await dialog.getByRole("button", { name: "完成" }).click();
+  await expect(page.getByLabel("查找文本")).toHaveCount(0);
+
+  await page.locator('[data-ww-editor="left"] .cm-content').click();
+  await page.keyboard.press("ControlOrMeta+F");
+  await expect(dialog).toBeVisible();
+  await expect(page.getByLabel("查找文本")).toBeVisible();
+  await expect(page.getByLabel("查找文本")).toBeFocused();
+});
+
+test("手机端底部弹层可拖动把手调整高度", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await page.getByRole("button", { name: "查找", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "查找与工具" });
+  await expect(dialog).toBeVisible();
+  const handle = dialog.getByRole("button", { name: "拖动调整面板高度" });
+  await expect(handle).toBeVisible();
+
+  const before = await dialog.boundingBox();
+  const handleBox = await handle.boundingBox();
+  expect(before).not.toBeNull();
+  expect(handleBox).not.toBeNull();
+  await page.mouse.move(handleBox!.x + handleBox!.width / 2, handleBox!.y + handleBox!.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(handleBox!.x + handleBox!.width / 2, handleBox!.y - 80, { steps: 5 });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await dialog.boundingBox())?.height ?? 0)
+    .toBeGreaterThan((before?.height ?? 0) + 20);
+
+  const afterExpand = await dialog.boundingBox();
+  const handleBoxAgain = await handle.boundingBox();
+  await page.mouse.move(
+    handleBoxAgain!.x + handleBoxAgain!.width / 2,
+    handleBoxAgain!.y + handleBoxAgain!.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(handleBoxAgain!.x + handleBoxAgain!.width / 2, handleBoxAgain!.y + 160, {
+    steps: 5,
+  });
+  await page.mouse.up();
+  await expect
+    .poll(async () => (await dialog.boundingBox())?.height ?? 0)
+    .toBeLessThan((afterExpand?.height ?? 0) - 40);
+});
+
+test("手机端暂存区抽屉限制宽度并正确恢复焦点", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+
+  await page.getByRole("button", { name: "展开暂存区" }).click();
+  const panel = page.locator("#ww-staging-panel");
+  await expect(panel).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "全局暂存区" })).toBeVisible();
+  const box = await panel.boundingBox();
+  expect(box?.x).toBe(0);
+  expect(box?.width).toBeGreaterThan(240);
+  expect(box?.width).toBeLessThan(390);
+
+  const collapse = page.getByRole("button", { name: "折叠暂存区" });
+  await expect(collapse).toBeFocused();
+  await collapse.click();
+  await expect(panel).toBeHidden();
+  await expect(page.getByRole("button", { name: "展开暂存区" })).toBeFocused();
+});
+
+test("手机端浮动工具栏停靠在编辑器下方且 320px 无横向溢出", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 700 });
+
+  const toolbar = page.getByRole("toolbar", { name: "悬浮工具栏" });
+  await expect(toolbar).toBeVisible();
+  await expect(toolbar.getByRole("button", { name: "撤销" })).toBeVisible();
+  await expect(toolbar.getByRole("button", { name: "重做" })).toBeVisible();
+  await expect(toolbar.getByRole("button", { name: "文本工具" })).toBeVisible();
+  const editorBox = await page.locator('[data-ww-editor="left"] .cm-editor').boundingBox();
+  const toolbarBox = await toolbar.boundingBox();
+  expect(editorBox).not.toBeNull();
+  expect(toolbarBox).not.toBeNull();
+  expect(toolbarBox!.y).toBeGreaterThanOrEqual(editorBox!.y + editorBox!.height - 2);
+  expect(toolbarBox!.y + toolbarBox!.height).toBeLessThanOrEqual(700);
+
+  const viewportOverflow = await page.evaluate(() => {
+    const main = document.querySelector<HTMLElement>("#ww-app-main");
+    return {
+      document: document.documentElement.scrollWidth > window.innerWidth,
+      main: main ? main.scrollWidth > main.clientWidth + 1 : false,
+    };
+  });
+  expect(viewportOverflow).toEqual({ document: false, main: false });
+
+  await toolbar.getByRole("button", { name: "文本工具" }).click();
+  const toolsDialog = page.getByRole("dialog", { name: "文本工具" });
+  await expect(toolsDialog).toBeVisible();
+  await expect(toolsDialog).toContainText("行排序 · 升序");
+  await expect(toolsDialog).toContainText("转大写");
+  await expect(toolsDialog).toContainText("分割为列表");
+  await expect(toolsDialog).toContainText("按规则替换");
+  await toolsDialog.getByRole("button", { name: "关闭对话框" }).click();
+  await expect(toolsDialog).toHaveCount(0);
+
+  await page.getByRole("button", { name: "查找", exact: true }).click();
+  await expect(page.getByLabel("查找文本")).toBeVisible();
+  const expandedOverflow = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth,
+  );
+  expect(expandedOverflow).toBe(false);
+});
+
+test("手机端编辑操作面板集中展示带文字的操作并执行", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const rightPane = page.locator('[data-ww-editor="right"]');
+
+  await page.locator('[data-ww-editor="left"] .cm-content').click();
+  await page.keyboard.insertText("左栏手机文本");
+
+  await page.getByRole("button", { name: "操作", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "编辑操作" });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole("group", { name: "内容" })).toBeVisible();
+  await expect(dialog.getByRole("group", { name: "双栏" })).toBeVisible();
+  await expect(dialog.getByRole("group", { name: "保存到" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /提取差异/ })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /对比模式/ })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "暂存区", exact: true })).toBeVisible();
+
+  await dialog.getByRole("button", { name: /交换左右内容/ }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.getByRole("tab", { name: "右栏" }).click();
+  await expect(rightPane.locator(".cm-content")).toHaveText("左栏手机文本");
 });

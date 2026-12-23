@@ -1,22 +1,26 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, ref, watch } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { ChartPie, PlayerPlay, Refresh } from "@vicons/tabler";
 import Button from "@/components/ui/button.vue";
 import Textarea from "@/components/ui/textarea.vue";
 import Toggle from "@/components/ui/toggle.vue";
 import RandomHistory from "@/apps/random/components/RandomHistory.vue";
+import RandomMobileActionBar from "@/apps/random/components/RandomMobileActionBar.vue";
 import RandomWheel from "@/apps/random/components/RandomWheel.vue";
 import { parseUniqueLines, sameStringList } from "@/apps/random/tools";
+import { useMobileLayout } from "@/hooks/useMobileLayout";
 import { randomInt } from "@/lib/random";
 import { RANDOM_WHEEL_OPTION_LIMIT } from "@/lib/randomState";
 import { useRandomStore } from "@/stores/random";
 
 const randomStore = useRandomStore();
+const isMobile = useMobileLayout();
 const optionsDraft = ref(randomStore.wheelOptions.join("\n"));
 const rotation = ref(0);
 const spinning = ref(false);
 const selected = ref<string | null>(null);
 const resultRevision = ref(0);
+const stageSectionRef = ref<HTMLElement | null>(null);
 let spinTimer: number | undefined;
 
 const prefersReducedMotion =
@@ -111,6 +115,11 @@ function spin() {
     resultRevision.value += 1;
     randomStore.markWheelPicked(winner);
     randomStore.addHistory("wheel", `抽中：${winner}`);
+    if (isMobile.value) {
+      void nextTick(() => {
+        stageSectionRef.value?.scrollIntoView?.({ block: "nearest", behavior: "auto" });
+      });
+    }
   };
   if (durationMs === 0) finish();
   else spinTimer = window.setTimeout(finish, durationMs + 50);
@@ -122,19 +131,48 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="mx-auto flex w-full max-w-5xl flex-col gap-4">
+  <div class="mx-auto flex w-full max-w-5xl flex-col" :class="isMobile ? 'gap-3' : 'gap-4'">
     <div class="flex items-start gap-2">
       <ChartPie class="mt-0.5 size-4 text-primary" aria-hidden="true" />
       <div>
-        <h2 class="m-0 text-sm font-semibold">随机转盘</h2>
-        <p class="m-0 mt-0.5 text-xs text-muted-foreground">
+        <h2 class="m-0 font-semibold" :class="isMobile ? 'text-base' : 'text-sm'">转盘</h2>
+        <p
+          class="m-0 mt-0.5 text-muted-foreground"
+          :class="isMobile ? 'text-[13px] leading-relaxed' : 'text-xs'"
+        >
           输入候选项，转盘会等概率抽出一个结果。
         </p>
       </div>
     </div>
 
-    <div class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]">
-      <section class="min-w-0 rounded-lg border border-border bg-card p-4">
+    <RandomMobileActionBar v-if="isMobile">
+      <template #info>
+        <template v-if="spinning">正在转动…</template>
+        <template v-else-if="validationError">请先修正下方设置</template>
+        <template v-else>剩余 {{ remainingCount }} / {{ draftOptions.length }} 个选项</template>
+      </template>
+      <Button
+        class="!h-10 !px-4"
+        size="sm"
+        :disabled="spinning || Boolean(validationError)"
+        @click="spin"
+      >
+        <PlayerPlay class="size-3.5" aria-hidden="true" />
+        {{ spinning ? "转动中…" : "开始抽取" }}
+      </Button>
+    </RandomMobileActionBar>
+
+    <div
+      class="grid grid-cols-1"
+      :class="[isMobile ? 'gap-3' : 'gap-4', 'lg:grid-cols-[minmax(0,320px)_minmax(0,1fr)]']"
+    >
+      <section
+        :class="
+          isMobile
+            ? 'order-2 min-w-0 rounded-2xl border border-border/60 bg-card p-3.5'
+            : 'min-w-0 rounded-lg border border-border bg-card p-4'
+        "
+      >
         <div class="mb-3 flex items-center justify-between gap-2">
           <h3 class="m-0 text-sm font-semibold">转盘选项</h3>
           <span class="text-[11px] text-muted-foreground">
@@ -143,7 +181,7 @@ onBeforeUnmount(() => {
         </div>
         <Textarea
           v-model="optionsDraft"
-          :rows="10"
+          :rows="isMobile ? 4 : 10"
           :disabled="spinning"
           class="ww-control-text"
           aria-label="转盘选项"
@@ -161,6 +199,7 @@ onBeforeUnmount(() => {
             v-if="randomStore.wheelPicked.length"
             variant="outline"
             size="sm"
+            :class="isMobile ? '!h-8 !px-2.5 text-xs' : ''"
             :disabled="spinning"
             @click="restoreOptions"
           >
@@ -176,8 +215,18 @@ onBeforeUnmount(() => {
         </p>
       </section>
 
-      <section class="flex min-w-0 flex-col rounded-lg border border-border bg-card p-4">
-        <div class="flex min-h-64 flex-1 items-center justify-center">
+      <section
+        ref="stageSectionRef"
+        :class="
+          isMobile
+            ? 'order-1 flex min-w-0 scroll-mt-16 flex-col rounded-2xl border border-border/60 bg-card p-3.5'
+            : 'flex min-w-0 flex-col rounded-lg border border-border bg-card p-4'
+        "
+      >
+        <div
+          class="flex flex-1 items-center justify-center"
+          :class="isMobile ? 'mx-auto w-full max-w-[300px] py-1' : 'min-h-64'"
+        >
           <RandomWheel :items="displayedItems" :rotation="rotation" :duration-ms="durationMs" />
         </div>
         <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -192,7 +241,12 @@ onBeforeUnmount(() => {
             </span>
             <span v-else class="text-muted-foreground">点击按钮，让转盘替你决定。</span>
           </div>
-          <Button size="sm" :disabled="spinning || Boolean(validationError)" @click="spin">
+          <Button
+            v-if="!isMobile"
+            size="sm"
+            :disabled="spinning || Boolean(validationError)"
+            @click="spin"
+          >
             <PlayerPlay class="size-3.5" aria-hidden="true" />
             {{ spinning ? "转动中…" : "开始抽取" }}
           </Button>

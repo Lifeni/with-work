@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useId, watch } from "vue";
-import { Pencil, Plus, Trash, X } from "@vicons/tabler";
+import { Dots, Pencil, Plus, Trash, X } from "@vicons/tabler";
 import Button from "@/components/ui/button.vue";
 import Input from "@/components/ui/input.vue";
 import Textarea from "@/components/ui/textarea.vue";
 import ConfirmDialog from "@/components/shared/ConfirmDialog.vue";
+import MobileActionSheet, {
+  type MobileActionSheetItem,
+} from "@/components/shared/MobileActionSheet.vue";
+import { useMobileLayout } from "@/hooks/useMobileLayout";
 import {
   formatDateLabel,
   formatEventTime,
@@ -24,9 +28,15 @@ import type { ScheduleEvent } from "@/types";
 const props = defineProps<{ date: string }>();
 const emit = defineEmits<{ "update:date": [value: string] }>();
 
+const MOBILE_EVENT_ACTIONS: MobileActionSheetItem[] = [
+  { key: "edit", label: "编辑日程", icon: Pencil },
+  { key: "delete", label: "删除日程", icon: Trash, danger: true },
+];
+
 const sectionRef = ref<HTMLElement | null>(null);
 const titleInputRef = ref<InstanceType<typeof Input> | null>(null);
 const formErrorId = useId();
+const isMobileLayout = useMobileLayout();
 const scheduleStore = useScheduleStore();
 const toast = useToastStore().push;
 
@@ -44,7 +54,16 @@ const endTime = ref("");
 const note = ref("");
 const formError = ref("");
 const pendingDelete = ref<ScheduleEvent | null>(null);
+const mobileActionOpen = ref(false);
+const mobileActionEvent = ref<ScheduleEvent | null>(null);
 let lastFormTrigger: HTMLElement | null = null;
+let mobileActionTrigger: HTMLElement | null = null;
+let pendingMobileAction: {
+  key: string;
+  event: ScheduleEvent;
+  trigger: HTMLElement | null;
+} | null = null;
+let deleteTrigger: HTMLElement | null = null;
 
 watch(
   () => props.date,
@@ -57,6 +76,7 @@ watch(
   () => {
     cancelForm(false);
     pendingDelete.value = null;
+    deleteTrigger = null;
   },
 );
 watch([title, eventDate, startTime, endTime, note], () => {
@@ -67,7 +87,11 @@ function rememberFormTrigger() {
   lastFormTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 }
 
-function focusTitleInput() {
+function focusTitleInput(deferred = false) {
+  if (deferred) {
+    window.setTimeout(() => titleInputRef.value?.focus(), 0);
+    return;
+  }
   void nextTick(() => titleInputRef.value?.focus());
 }
 
@@ -84,8 +108,9 @@ function startCreate() {
   focusTitleInput();
 }
 
-function startEdit(event: ScheduleEvent) {
-  rememberFormTrigger();
+function startEdit(event: ScheduleEvent, triggerOverride?: HTMLElement | null) {
+  if (triggerOverride) lastFormTrigger = triggerOverride;
+  else rememberFormTrigger();
   editingId.value = event.id;
   title.value = event.title;
   eventDate.value = event.date;
@@ -94,7 +119,58 @@ function startEdit(event: ScheduleEvent) {
   note.value = event.note;
   formError.value = "";
   formOpen.value = true;
-  focusTitleInput();
+  focusTitleInput(Boolean(triggerOverride));
+}
+
+function openMobileEventActions(event: ScheduleEvent, mouseEvent: MouseEvent) {
+  const target = mouseEvent.currentTarget;
+  mobileActionTrigger =
+    target instanceof HTMLElement ? target : (document.activeElement as HTMLElement | null);
+  mobileActionEvent.value = event;
+  pendingMobileAction = null;
+  mobileActionOpen.value = true;
+}
+
+function selectMobileEventAction(key: string) {
+  const event = mobileActionEvent.value;
+  if (!event) return;
+  pendingMobileAction = { key, event, trigger: mobileActionTrigger };
+  mobileActionTrigger = null;
+  mobileActionOpen.value = false;
+}
+
+function handleMobileActionAfterLeave() {
+  const pending = pendingMobileAction;
+  pendingMobileAction = null;
+  mobileActionEvent.value = null;
+  if (!pending) {
+    if (mobileActionTrigger?.isConnected) mobileActionTrigger.focus();
+    mobileActionTrigger = null;
+    return;
+  }
+  if (pending.key === "edit") startEdit(pending.event, pending.trigger);
+  else if (pending.key === "delete") requestDelete(pending.event, pending.trigger);
+}
+
+function requestDelete(event: ScheduleEvent, trigger?: HTMLElement | null) {
+  deleteTrigger =
+    trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  pendingDelete.value = event;
+}
+
+function requestDeleteFromClick(event: ScheduleEvent, mouseEvent: MouseEvent) {
+  const target = mouseEvent.currentTarget;
+  requestDelete(event, target instanceof HTMLElement ? target : null);
+}
+
+function cancelDelete() {
+  pendingDelete.value = null;
+}
+
+function restoreDeleteFocus() {
+  const trigger = deleteTrigger;
+  deleteTrigger = null;
+  if (trigger?.isConnected) trigger.focus();
 }
 
 function cancelForm(restoreFocus = true) {
@@ -174,7 +250,9 @@ function focusAvailableControl() {
     return;
   }
   const root = sectionRef.value;
-  const nextEdit = root?.querySelector<HTMLElement>('button[aria-label^="编辑日程："]');
+  const nextEdit = root?.querySelector<HTMLElement>(
+    'button[aria-label^="编辑日程："], button[aria-label^="日程操作："]',
+  );
   if (nextEdit) {
     nextEdit.focus();
     return;
@@ -194,6 +272,7 @@ function confirmDelete() {
   if (!target) return;
   if (editingId.value === target.id) cancelForm(false);
   scheduleStore.removeEvent(target.id);
+  deleteTrigger = null;
   pendingDelete.value = null;
   toast("已删除日程");
   focusAfterDelete();
@@ -201,15 +280,28 @@ function confirmDelete() {
 </script>
 
 <template>
-  <section ref="sectionRef" class="min-w-0 rounded-lg border border-border bg-card p-4">
+  <section
+    ref="sectionRef"
+    :class="
+      isMobileLayout
+        ? 'min-w-0 rounded-2xl border border-border/60 bg-card p-3.5'
+        : 'min-w-0 rounded-lg border border-border bg-card p-4'
+    "
+  >
     <div class="flex flex-wrap items-center justify-between gap-2">
       <div class="min-w-0">
-        <h3 class="m-0 text-sm font-semibold">{{ dateLabel }}</h3>
+        <h3 class="m-0 font-semibold" :class="isMobileLayout ? 'text-[15px]' : 'text-sm'">
+          {{ dateLabel }}
+        </h3>
         <p class="m-0 mt-0.5 text-[11px] text-muted-foreground">
           {{ dayEvents.length ? `共 ${dayEvents.length} 项日程` : "当天暂时没有安排" }}
         </p>
       </div>
-      <Button size="sm" @click="startCreate">
+      <Button
+        size="sm"
+        :class="isMobileLayout ? '!h-9 px-3 text-xs' : undefined"
+        @click="startCreate"
+      >
         <Plus class="size-3.5" aria-hidden="true" />
         新建日程
       </Button>
@@ -217,13 +309,23 @@ function confirmDelete() {
 
     <form
       v-if="formOpen"
-      class="mt-3 flex flex-col gap-3 rounded-lg border border-border bg-background p-3"
+      :class="
+        isMobileLayout
+          ? 'mt-3 flex flex-col gap-3 rounded-xl border border-border/60 bg-muted/30 p-3'
+          : 'mt-3 flex flex-col gap-3 rounded-lg border border-border bg-background p-3'
+      "
       :aria-describedby="formError ? formErrorId : undefined"
       @submit.prevent="saveEvent"
     >
       <div class="flex items-center justify-between gap-2">
         <h4 class="m-0 text-xs font-medium">{{ editingId ? "编辑日程" : "新建日程" }}</h4>
-        <Button size="icon-sm" variant="ghost" title="关闭日程表单" @click="cancelForm()">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          title="关闭日程表单"
+          :class="isMobileLayout ? '!size-8' : undefined"
+          @click="cancelForm()"
+        >
           <X class="size-3.5" aria-hidden="true" />
         </Button>
       </div>
@@ -290,8 +392,17 @@ function confirmDelete() {
         {{ formError }}
       </p>
       <div class="flex justify-end gap-2">
-        <Button size="sm" variant="outline" @click="cancelForm()">取消</Button>
-        <Button size="sm" type="submit">{{ editingId ? "保存修改" : "添加日程" }}</Button>
+        <Button
+          size="sm"
+          variant="outline"
+          :class="isMobileLayout ? '!h-9 px-3 text-xs' : undefined"
+          @click="cancelForm()"
+        >
+          取消
+        </Button>
+        <Button size="sm" type="submit" :class="isMobileLayout ? '!h-9 px-3 text-xs' : undefined">
+          {{ editingId ? "保存修改" : "添加日程" }}
+        </Button>
       </div>
     </form>
 
@@ -303,7 +414,11 @@ function confirmDelete() {
       <li
         v-for="event in dayEvents"
         :key="event.id"
-        class="flex min-w-0 items-start gap-2 rounded-md border border-border bg-background p-2.5"
+        :class="
+          isMobileLayout
+            ? 'flex min-w-0 items-start gap-2 rounded-xl border border-border/60 bg-muted/30 p-3'
+            : 'flex min-w-0 items-start gap-2 rounded-md border border-border bg-background p-2.5'
+        "
       >
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2">
@@ -312,16 +427,33 @@ function confirmDelete() {
             >
               {{ formatEventTime(event) }}
             </span>
-            <span class="min-w-0 break-words text-xs font-medium">{{ event.title }}</span>
+            <span
+              class="min-w-0 break-words font-medium"
+              :class="isMobileLayout ? 'text-sm' : 'text-xs'"
+            >
+              {{ event.title }}
+            </span>
           </div>
           <p
             v-if="event.note"
-            class="m-0 mt-1 whitespace-pre-wrap break-words text-[11px] leading-relaxed text-muted-foreground"
+            class="m-0 mt-1 whitespace-pre-wrap break-words leading-relaxed text-muted-foreground"
+            :class="isMobileLayout ? 'text-xs' : 'text-[11px]'"
           >
             {{ event.note }}
           </p>
         </div>
-        <div class="flex shrink-0 items-center gap-0.5">
+        <div v-if="isMobileLayout" class="flex shrink-0 items-center">
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            :title="`日程操作：${event.title}`"
+            class="!size-10"
+            @click="openMobileEventActions(event, $event)"
+          >
+            <Dots class="size-[18px]" aria-hidden="true" />
+          </Button>
+        </div>
+        <div v-else class="flex shrink-0 items-center gap-0.5">
           <Button
             size="icon-sm"
             variant="ghost"
@@ -335,7 +467,7 @@ function confirmDelete() {
             variant="ghost"
             tone="destructive"
             :title="`删除日程：${event.title}`"
-            @click="pendingDelete = event"
+            @click="requestDeleteFromClick(event, $event)"
           >
             <Trash class="size-3.5" aria-hidden="true" />
           </Button>
@@ -344,10 +476,21 @@ function confirmDelete() {
     </ul>
     <p
       v-else-if="!formOpen"
-      class="m-0 mt-3 rounded-md border border-dashed border-border p-4 text-center text-xs text-muted-foreground"
+      class="m-0 mt-3 rounded-xl border border-dashed border-border p-5 text-center text-xs text-muted-foreground"
     >
       这一天还没有日程，点击「新建日程」开始安排。
     </p>
+
+    <MobileActionSheet
+      v-if="isMobileLayout"
+      :open="mobileActionOpen"
+      title="日程操作"
+      :description="mobileActionEvent?.title"
+      :actions="MOBILE_EVENT_ACTIONS"
+      @update:open="mobileActionOpen = $event"
+      @select="selectMobileEventAction"
+      @after-leave="handleMobileActionAfterLeave"
+    />
 
     <ConfirmDialog
       :open="pendingDelete !== null"
@@ -358,7 +501,8 @@ function confirmDelete() {
       confirm-text="删除"
       destructive
       @confirm="confirmDelete"
-      @cancel="pendingDelete = null"
+      @cancel="cancelDelete"
+      @after-leave="restoreDeleteFocus"
     />
   </section>
 </template>

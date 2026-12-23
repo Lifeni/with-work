@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch, type Component } from "vue";
 import {
+  AdjustmentsHorizontal,
   ArrowsLeftRight,
   ArrowsUpDown,
   ChevronDown,
@@ -14,6 +15,7 @@ import {
   Filter,
   Inbox,
   ListNumbers,
+  Search,
   Trash,
 } from "@vicons/tabler";
 import CodeMirrorEditor from "@/components/shared/CodeMirrorEditor.vue";
@@ -30,6 +32,7 @@ import type { EditorDocument, EditorInstance, EditorOptions } from "@/lib/editor
 import { resolveEditorFontFamily } from "@/lib/editorFontFamily";
 import { hasDragType } from "@/lib/drag";
 import { usePointerResize } from "@/hooks/usePointerResize";
+import { useMobileLayout } from "@/hooks/useMobileLayout";
 import { readTextFile } from "@/lib/fileImport";
 import { extractUniqueDifferences } from "@/lib/extractDifferences";
 import { applyReplacementsResult } from "@/lib/replace";
@@ -130,6 +133,7 @@ const settingsStore = useSettingsStore();
 const statusStore = useStatusStore();
 const toast = useToastStore().push;
 const { saveFocused, saveFocusedAs } = useFileActions();
+const isMobileLayout = useMobileLayout();
 
 const ws = computed(() => wsStore.workspaces.find((w) => w.id === wsStore.activeId));
 const left = computed(() => ws.value?.left ?? "");
@@ -567,25 +571,229 @@ function handleDocumentChange(side: Side, value: string, document: EditorDocumen
   if (side === "left") wsStore.setLeft(wsId, value);
   else wsStore.setRight(wsId, value);
 }
+
+function showMobileSide(side: Side) {
+  focused.value = side;
+  const editorInstance = side === "left" ? leftEditor.value : rightEditor.value;
+  setActiveEditor(editorInstance);
+  void nextTick(() => editorInstance?.focus());
+}
+
+function handleMobilePaneKeydown(event: KeyboardEvent, side: Side) {
+  if (
+    event.key !== "ArrowLeft" &&
+    event.key !== "ArrowRight" &&
+    event.key !== "Home" &&
+    event.key !== "End"
+  ) {
+    return;
+  }
+  event.preventDefault();
+  const next: Side =
+    event.key === "Home"
+      ? "left"
+      : event.key === "End"
+        ? "right"
+        : side === "left"
+          ? "right"
+          : "left";
+  focused.value = next;
+  setActiveEditor(next === "left" ? leftEditor.value : rightEditor.value);
+  void nextTick(() => document.getElementById(`ww-editor-tab-${next}`)?.focus());
+}
+
+type MobileEditorAction = {
+  title: string;
+  description?: string;
+  icon: Component;
+  run: () => void | Promise<void>;
+  tone?: "destructive";
+  deferUntilClosed?: boolean;
+};
+
+const mobileActionsOpen = ref(false);
+const pendingMobileAction = ref<MobileEditorAction | null>(null);
+let mobileActionTimer: number | null = null;
+const mobileActionGroups = computed<Array<{ label: string; actions: MobileEditorAction[] }>>(() => [
+  {
+    label: "内容",
+    actions: [
+      {
+        title: "复制当前栏全部内容",
+        description: "把当前高亮编辑器的内容复制到剪贴板",
+        icon: Copy,
+        run: copyFocusedContent,
+      },
+      {
+        title: "从剪贴板粘贴",
+        description: "粘贴到当前栏（可撤销）",
+        icon: ClipboardCheck,
+        run: pasteToFocused,
+      },
+      {
+        title: "清空当前栏",
+        description: "清空当前高亮的编辑器",
+        icon: Trash,
+        run: clearFocusedContent,
+        tone: "destructive",
+      },
+    ],
+  },
+  {
+    label: "双栏",
+    actions: [
+      {
+        title: "交换左右内容",
+        description: "左右两栏的内容互换",
+        icon: ArrowsLeftRight,
+        run: () => {
+          if (ws.value) wsStore.swapSides(ws.value.id);
+        },
+      },
+      { title: "左栏复制到右栏", icon: ChevronRight, run: copyLeftToRight },
+      { title: "右栏复制到左栏", icon: ChevronLeft, run: copyRightToLeft },
+      {
+        title: "提取差异",
+        description: "保留两侧各自独有的行",
+        icon: Filter,
+        run: extractEditorDifferences,
+      },
+      {
+        title: "对比模式",
+        description: "并排查看左右两栏的差异",
+        icon: FileDiff,
+        run: () => {
+          diffOpen.value = true;
+        },
+        deferUntilClosed: true,
+      },
+    ],
+  },
+  {
+    label: "保存到",
+    actions: [
+      { title: "暂存区", icon: Inbox, run: () => importFromFocused("staging") },
+      { title: "文本模板", icon: FileText, run: () => importFromFocused("text-template") },
+      { title: "排序模板", icon: ListNumbers, run: () => importFromFocused("sort-template") },
+    ],
+  },
+]);
+
+function openFindTools() {
+  panelRef.value?.open();
+}
+
+function runMobileAction(action: MobileEditorAction) {
+  if (action.deferUntilClosed) {
+    pendingMobileAction.value = action;
+    mobileActionsOpen.value = false;
+    if (mobileActionTimer !== null) window.clearTimeout(mobileActionTimer);
+    mobileActionTimer = window.setTimeout(() => {
+      mobileActionTimer = null;
+      if (pendingMobileAction.value === action) handleMobileActionsAfterLeave();
+    }, 320);
+    return;
+  }
+  mobileActionsOpen.value = false;
+  void nextTick(() => action.run());
+}
+
+function handleMobileActionsAfterLeave() {
+  if (mobileActionTimer !== null) {
+    window.clearTimeout(mobileActionTimer);
+    mobileActionTimer = null;
+  }
+  const action = pendingMobileAction.value;
+  pendingMobileAction.value = null;
+  if (action) void nextTick(() => action.run());
+}
+
+onUnmounted(() => {
+  if (mobileActionTimer !== null) {
+    window.clearTimeout(mobileActionTimer);
+    mobileActionTimer = null;
+  }
+});
 </script>
 
 <template>
-  <div class="flex h-full flex-col">
+  <div class="flex h-full min-h-0 flex-col">
+    <div
+      v-if="isMobileLayout"
+      class="flex h-11 shrink-0 items-center gap-2 border-b border-border/60 bg-card/95 px-2.5 backdrop-blur"
+    >
+      <div role="tablist" aria-label="编辑器切换" class="ww-segmented shrink-0">
+        <button
+          v-for="side in ['left', 'right'] as const"
+          :id="`ww-editor-tab-${side}`"
+          :key="side"
+          type="button"
+          role="tab"
+          :aria-selected="focused === side"
+          :aria-controls="`ww-editor-pane-${side}`"
+          :tabindex="focused === side ? 0 : -1"
+          class="ww-segmented-item h-8 min-w-10 px-2.5 text-xs"
+          @click="showMobileSide(side)"
+          @keydown="handleMobilePaneKeydown($event, side)"
+        >
+          {{ side === "left" ? "左栏" : "右栏" }}
+        </button>
+      </div>
+      <div class="ml-auto flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          aria-label="查找"
+          title="查找"
+          class="flex h-8 items-center gap-1 rounded-[10px] px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-muted"
+          @click="openFindTools"
+        >
+          <Search class="size-3.5" aria-hidden="true" />
+          查找
+        </button>
+        <button
+          type="button"
+          aria-label="操作"
+          title="操作"
+          class="flex h-8 items-center gap-1 rounded-[10px] px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground active:bg-muted"
+          @click="mobileActionsOpen = true"
+        >
+          <AdjustmentsHorizontal class="size-3.5" aria-hidden="true" />
+          操作
+        </button>
+      </div>
+    </div>
+
     <!-- 顶部工具面板：查找替换 + 分割 + 排序规则（单卡片） -->
-    <div class="shrink-0 px-2 pt-2">
+    <div :class="isMobileLayout ? '' : 'shrink-0 px-2 pt-2'">
       <FindReplacePanel ref="panelRef" :focused-editor="focusedEditor" />
     </div>
 
     <!-- 双编辑器区（窄屏纵向堆叠，宽屏左右并排） -->
-    <div ref="editorAreaRef" class="flex min-h-0 flex-1 flex-col gap-1.5 p-2 lg:flex-row">
+    <div
+      ref="editorAreaRef"
+      :class="
+        isMobileLayout
+          ? 'relative min-h-0 flex-1 bg-muted/30'
+          : 'flex min-h-0 flex-1 flex-col gap-1.5 p-2 lg:flex-row'
+      "
+    >
       <div
         data-ww-editor="left"
+        :id="isMobileLayout ? 'ww-editor-pane-left' : undefined"
+        :role="isMobileLayout ? 'tabpanel' : undefined"
+        :aria-labelledby="isMobileLayout ? 'ww-editor-tab-left' : undefined"
+        :aria-hidden="isMobileLayout && focused !== 'left' ? 'true' : undefined"
         :style="{ '--ww-split': split }"
         :class="
-          cn(
-            'relative min-h-0 flex-1 overflow-hidden rounded-md transition-shadow lg:min-w-0 lg:flex-[0_0_calc(var(--ww-split)*100%-18px)]',
-            focused === 'left' ? 'ring-2 ring-primary/70' : 'ring-1 ring-border',
-          )
+          isMobileLayout
+            ? cn(
+                'absolute inset-2 flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm transition-shadow',
+                focused === 'left' ? 'visible z-10' : 'invisible pointer-events-none',
+              )
+            : cn(
+                'relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-md transition-shadow lg:min-w-0 lg:flex-[0_0_calc(var(--ww-split)*100%-18px)]',
+                focused === 'left' ? 'ring-2 ring-primary/70' : 'ring-1 ring-border',
+              )
         "
         @dragover.capture="handleEditorDragOver"
         @drop.capture="(e: DragEvent) => handleEditorDrop(e, 'left')"
@@ -605,6 +813,7 @@ function handleDocumentChange(side: Side, value: string, document: EditorDocumen
 
       <!-- 中间操作区：交换 / 复制 / 导出等（按钮组整体居中对齐） -->
       <div
+        v-if="!isMobileLayout"
         role="toolbar"
         aria-label="编辑器操作"
         class="relative flex shrink-0 flex-wrap items-center justify-center gap-1.5 self-center rounded-lg border border-border bg-card p-1 lg:w-10 lg:flex-col"
@@ -723,11 +932,20 @@ function handleDocumentChange(side: Side, value: string, document: EditorDocumen
 
       <div
         data-ww-editor="right"
+        :id="isMobileLayout ? 'ww-editor-pane-right' : undefined"
+        :role="isMobileLayout ? 'tabpanel' : undefined"
+        :aria-labelledby="isMobileLayout ? 'ww-editor-tab-right' : undefined"
+        :aria-hidden="isMobileLayout && focused !== 'right' ? 'true' : undefined"
         :class="
-          cn(
-            'relative min-h-0 flex-1 overflow-hidden rounded-md transition-shadow lg:min-w-0',
-            focused === 'right' ? 'ring-2 ring-primary/70' : 'ring-1 ring-border',
-          )
+          isMobileLayout
+            ? cn(
+                'absolute inset-2 flex flex-col overflow-hidden rounded-2xl border border-border/60 bg-card shadow-sm transition-shadow',
+                focused === 'right' ? 'visible z-10' : 'invisible pointer-events-none',
+              )
+            : cn(
+                'relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-md transition-shadow lg:min-w-0',
+                focused === 'right' ? 'ring-2 ring-primary/70' : 'ring-1 ring-border',
+              )
         "
         @dragover.capture="handleEditorDragOver"
         @drop.capture="(e: DragEvent) => handleEditorDrop(e, 'right')"
@@ -746,14 +964,62 @@ function handleDocumentChange(side: Side, value: string, document: EditorDocumen
       </div>
     </div>
 
+    <AppDialog
+      v-if="isMobileLayout"
+      :open="mobileActionsOpen"
+      title="编辑操作"
+      mobile-sheet
+      @update:open="(v: boolean) => (mobileActionsOpen = v)"
+      @after-leave="handleMobileActionsAfterLeave"
+    >
+      <div class="flex flex-col gap-3">
+        <div
+          v-for="group in mobileActionGroups"
+          :key="group.label"
+          role="group"
+          :aria-label="group.label"
+          class="flex flex-col gap-1.5"
+        >
+          <h3 class="ww-sheet-section-label">{{ group.label }}</h3>
+          <div class="ww-sheet-group">
+            <button
+              v-for="action in group.actions"
+              :key="action.title"
+              type="button"
+              class="ww-sheet-row"
+              :class="action.tone === 'destructive' && 'ww-sheet-row--danger'"
+              @click="runMobileAction(action)"
+            >
+              <component
+                :is="action.icon"
+                class="size-[18px] shrink-0"
+                :class="action.tone === 'destructive' ? '' : 'text-muted-foreground'"
+                aria-hidden="true"
+              />
+              <span class="min-w-0 flex-1">
+                <span class="block text-sm font-medium">{{ action.title }}</span>
+                <span v-if="action.description" class="mt-0.5 block text-xs text-muted-foreground">
+                  {{ action.description }}
+                </span>
+              </span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </AppDialog>
+
     <!-- 对比弹窗：只读 DiffEditor，不影响下方双编辑器 -->
     <AppDialog
       :open="diffOpen"
       title="对比模式"
       content-class="max-w-5xl"
+      mobile-fullscreen
       @update:open="(v: boolean) => (diffOpen = v)"
     >
-      <div class="h-[65vh] overflow-hidden rounded-md ring-1 ring-border">
+      <div
+        class="overflow-hidden rounded-md ring-1 ring-border"
+        :class="isMobileLayout ? 'h-[calc(100dvh-9rem)]' : 'h-[65vh]'"
+      >
         <DiffEditor
           :original="left"
           :modified="right"

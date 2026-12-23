@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import EditorView from "@/views/editor/EditorView.vue";
 import { resetStores } from "@/test/resetStores";
@@ -197,6 +197,86 @@ describe("EditorView 拖入", () => {
 
     expect(store.workspaces[0].left).toContain("拖入文本");
     wrapper.unmount();
+  });
+});
+
+describe("EditorView 手机单栏模式", () => {
+  it("默认显示左栏并可切换到右栏，两个编辑器保持挂载", async () => {
+    const originalMatchMedia = window.matchMedia;
+    const listeners = new Set<() => void>();
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: vi.fn((query: string) => ({
+        matches: query.includes("max-width: 767px"),
+        media: query,
+        onchange: null,
+        addEventListener: (_event: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_event: string, listener: () => void) => listeners.delete(listener),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: () => false,
+      })),
+    });
+
+    try {
+      const store = useWorkspaceStore();
+      const id = store.createWorkspace();
+      store.setLeft(id, "左栏内容");
+      store.setRight(id, "右栏内容");
+      const wrapper = mount(EditorView, { attachTo: document.body });
+      await nextTick();
+
+      const tabs = wrapper.findAll('[role="tab"]');
+      expect(tabs).toHaveLength(2);
+      expect(tabs[0]?.attributes("aria-selected")).toBe("true");
+      expect(tabs[0]?.attributes("aria-controls")).toBe("ww-editor-pane-left");
+      expect(wrapper.findAll(".code-mirror-editor-stub")).toHaveLength(2);
+      const panes = wrapper.findAll("[data-ww-editor]");
+      expect(panes[0]?.classes()).toContain("visible");
+      expect(panes[0]?.attributes("role")).toBe("tabpanel");
+      expect(panes[1]?.classes()).toContain("invisible");
+      expect(panes[1]?.attributes("aria-hidden")).toBe("true");
+
+      await tabs[0]!.trigger("keydown", { key: "ArrowRight" });
+      await nextTick();
+      expect(tabs[1]?.attributes("aria-selected")).toBe("true");
+      expect(document.activeElement).toBe(tabs[1]?.element);
+      await tabs[1]!.trigger("keydown", { key: "Home" });
+      await nextTick();
+      expect(tabs[0]?.attributes("aria-selected")).toBe("true");
+
+      await tabs[1]!.trigger("click");
+      await nextTick();
+      expect(tabs[1]?.attributes("aria-selected")).toBe("true");
+      expect(panes[1]?.classes()).toContain("visible");
+      expect(panes[1]?.attributes("aria-hidden")).toBeUndefined();
+      expect(panes[0]?.classes()).toContain("invisible");
+      expect(wrapper.findAll('[role="toolbar"][aria-label="编辑器操作"]')).toHaveLength(0);
+      expect(wrapper.get('button[aria-label="查找"]').text()).toContain("查找");
+      const actionsButton = wrapper.get('button[aria-label="操作"]');
+      expect(actionsButton.text()).toContain("操作");
+      await actionsButton.trigger("click");
+      await flushPromises();
+      await nextTick();
+      const actionsDialog = document.body.querySelector('[role="dialog"][aria-label="编辑操作"]');
+      expect(actionsDialog).not.toBeNull();
+      expect(actionsDialog?.textContent).toContain("提取差异");
+      expect(actionsDialog?.textContent).toContain("对比模式");
+      expect(actionsDialog?.textContent).toContain("暂存区");
+      const swapButton = [...actionsDialog!.querySelectorAll("button")].find((button) =>
+        button.textContent?.includes("交换左右内容"),
+      );
+      swapButton!.click();
+      await flushPromises();
+      await nextTick();
+      expect(store.workspaces[0]).toMatchObject({ left: "右栏内容", right: "左栏内容" });
+      wrapper.unmount();
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: originalMatchMedia,
+      });
+    }
   });
 });
 
