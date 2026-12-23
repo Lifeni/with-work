@@ -10,30 +10,34 @@ import { useScheduleStore } from "@/stores/schedule";
 import { otherTabCount } from "@/lib/multiTab";
 import { resetRecentFilesForTests, workspaceFileBindings } from "@/lib/recentFiles";
 
-async function mountStatusBar(path = "/editor") {
+async function mountStatusBar(path = "/editor", props: { compact?: boolean } = {}) {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       {
         path: "/editor",
         component: { template: "<div />" },
-        meta: { appId: "text", appName: "文字处理", mainLabel: "文字处理工作区" },
+        meta: { appId: "text", appName: "文本", mainLabel: "文本工作区" },
       },
       {
         path: "/random/wheel",
         component: { template: "<div />" },
-        meta: { appId: "random", appName: "随机工具", toolName: "随机转盘" },
+        meta: { appId: "random", appName: "随机", toolName: "转盘" },
       },
       {
         path: "/schedule",
         component: { template: "<div />" },
-        meta: { appId: "schedule", appName: "日程任务", mainLabel: "日程任务" },
+        meta: { appId: "schedule", appName: "日程", mainLabel: "日程" },
       },
     ],
   });
   await router.push(path);
   await router.isReady();
-  return mount(StatusBar, { attachTo: document.body, global: { plugins: [router] } });
+  return mount(StatusBar, {
+    props,
+    attachTo: document.body,
+    global: { plugins: [router] },
+  });
 }
 
 beforeEach(() => {
@@ -119,7 +123,7 @@ describe("StatusBar 保存状态", () => {
     useWorkspaceStore().createWorkspace("文字工作区");
     const wrapper = await mountStatusBar("/random/wheel");
 
-    expect(wrapper.text()).toContain("随机转盘");
+    expect(wrapper.text()).toContain("转盘");
     expect(wrapper.text()).not.toContain("文字工作区");
     expect(wrapper.text()).toContain("已自动保存");
     wrapper.unmount();
@@ -141,11 +145,32 @@ describe("StatusBar 保存状态", () => {
 
     const wrapper = await mountStatusBar("/schedule");
 
-    expect(wrapper.text()).toContain("日程任务");
+    expect(wrapper.text()).toContain("日程");
     expect(wrapper.text()).toContain("1 项日程");
     expect(wrapper.text()).toContain("1 项待办");
     expect(wrapper.text()).not.toContain("文字工作区");
     expect(wrapper.text()).toContain("已自动保存");
+    wrapper.unmount();
+  });
+
+  it("手机紧凑模式默认隐藏，异常状态使用短文案提示", async () => {
+    persistenceState.savedAt = new Date(2026, 0, 2, 3, 4, 5).getTime();
+    const wrapper = await mountStatusBar("/schedule", { compact: true });
+
+    expect(wrapper.find("footer").exists()).toBe(false);
+
+    persistenceState.status = "error";
+    persistenceState.error = "本地存储写入失败";
+    await nextTick();
+    expect(wrapper.get("footer").classes()).toContain("h-6");
+    expect(wrapper.text()).toContain("保存失败");
+    expect(wrapper.text()).not.toContain("已自动保存");
+
+    persistenceState.status = "saved";
+    persistenceState.error = null;
+    otherTabCount.value = 1;
+    await nextTick();
+    expect(wrapper.get("footer").text()).toContain("1 个标签");
     wrapper.unmount();
   });
 });

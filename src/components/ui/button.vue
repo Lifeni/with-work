@@ -140,11 +140,18 @@ const mergedStyle = computed(() => {
 
 // 分离 title（tooltip / 原生 title + aria-label），class 单独合并
 const forwarding = computed(() => {
-  const { title, disabled, class: _cls, ...rest } = attrs as Record<string, unknown>;
+  const {
+    title,
+    disabled,
+    class: _cls,
+    "aria-label": ariaLabelAttr,
+    ...rest
+  } = attrs as Record<string, unknown>;
   const titleVal = typeof title === "string" ? title : undefined;
+  const explicitAriaLabel = typeof ariaLabelAttr === "string" ? ariaLabelAttr : undefined;
   return {
     title: titleVal,
-    ariaLabel: titleVal,
+    ariaLabel: explicitAriaLabel ?? titleVal,
     disabled: Boolean(disabled),
     rest: { ...rest, title: useTooltip.value ? undefined : titleVal },
     className: _cls,

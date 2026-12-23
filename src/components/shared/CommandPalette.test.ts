@@ -20,24 +20,24 @@ async function mountPalette(path = "/editor") {
       {
         path: "/editor",
         component: { template: "<div />" },
-        meta: { appId: "text", appName: "文字处理" },
+        meta: { appId: "text", appName: "文本" },
       },
       {
         path: "/random",
         component: { template: "<div />" },
         redirect: "/random/wheel",
-        meta: { appId: "random", appName: "随机工具" },
+        meta: { appId: "random", appName: "随机" },
         children: [
-          { path: "wheel", component: { template: "<div />" }, meta: { toolName: "随机转盘" } },
-          { path: "numbers", component: { template: "<div />" }, meta: { toolName: "随机数字" } },
-          { path: "pick", component: { template: "<div />" }, meta: { toolName: "随机抽签" } },
-          { path: "shuffle", component: { template: "<div />" }, meta: { toolName: "洗牌分组" } },
+          { path: "wheel", component: { template: "<div />" }, meta: { toolName: "转盘" } },
+          { path: "numbers", component: { template: "<div />" }, meta: { toolName: "数字" } },
+          { path: "pick", component: { template: "<div />" }, meta: { toolName: "抽签" } },
+          { path: "shuffle", component: { template: "<div />" }, meta: { toolName: "洗牌" } },
         ],
       },
       {
         path: "/schedule",
         component: { template: "<div />" },
-        meta: { appId: "schedule", appName: "日程任务", mainLabel: "日程任务" },
+        meta: { appId: "schedule", appName: "日程", mainLabel: "日程" },
       },
     ],
   });
@@ -227,7 +227,7 @@ describe("CommandPalette", () => {
     await typeQuery(input, "新建");
     expect(document.body.textContent).toContain("没有匹配的命令");
 
-    await typeQuery(input, "随机抽签");
+    await typeQuery(input, "抽签");
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await vi.waitFor(() => {
       expect(router.currentRoute.value.fullPath).toBe("/random/pick");
@@ -235,11 +235,11 @@ describe("CommandPalette", () => {
     wrapper.unmount();
   });
 
-  it("命令面板可切换到日程任务应用", async () => {
+  it("命令面板可切换到日程应用", async () => {
     const { wrapper, router } = await mountPalette("/editor");
     useUiStore().setCommandPaletteOpen(true);
     const input = await paletteInput();
-    await typeQuery(input, "日程任务");
+    await typeQuery(input, "日程");
     input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     await vi.waitFor(() => {
       expect(router.currentRoute.value.fullPath).toBe("/schedule");

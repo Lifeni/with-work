@@ -80,24 +80,71 @@ async function openSettings(page: Page) {
   await expect(page.locator('[data-ww-editor="left"] .cm-editor')).toBeVisible({
     timeout: 20_000,
   });
-  await page.getByRole("button", { name: "设置" }).click();
+  const mobileMore = page.locator('.ww-mobile-tabbar button[aria-label="更多"]');
+  if (await mobileMore.isVisible()) {
+    await mobileMore.click();
+    const moreDialog = page.getByRole("dialog", { name: "更多" });
+    await moreDialog.getByRole("button", { name: "设置", exact: true }).click();
+    await expect(moreDialog).toHaveCount(0);
+  } else {
+    await page.getByRole("button", { name: "设置" }).click();
+  }
   const dialog = page.getByRole("dialog", { name: "设置" });
   await expect(dialog).toBeVisible();
   return dialog;
 }
 
-test("设置页窄屏保留边距、按钮间距一致且无横向溢出", async ({ page }) => {
+test("桌面顶部工具栏上下左右间距与控件高度一致", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/");
+  await expect(page.locator('[data-ww-editor="left"] .cm-editor')).toBeVisible({
+    timeout: 20_000,
+  });
+
+  const metrics = await page.evaluate(() => {
+    const toolbar = document.querySelector<HTMLElement>("[data-ww-toolbar]");
+    const card = toolbar?.parentElement?.parentElement;
+    const readPadding = (element: HTMLElement | null) => {
+      if (!element) return null;
+      const style = getComputedStyle(element);
+      return [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(
+        (value) => Number.parseFloat(value),
+      );
+    };
+    return {
+      cardPadding: readPadding(card ?? null),
+      toolbarPadding: readPadding(toolbar),
+      childHeights: toolbar
+        ? Array.from(toolbar.children).map((child) =>
+            Number.parseFloat(getComputedStyle(child).height),
+          )
+        : [],
+    };
+  });
+
+  expect(metrics.cardPadding).toEqual([6, 6, 6, 6]);
+  expect(metrics.toolbarPadding).toEqual([0, 0, 0, 0]);
+  expect(new Set(metrics.childHeights)).toEqual(new Set([28]));
+});
+
+test("设置页窄屏全屏展示、按钮间距一致且无横向溢出", async ({ page }) => {
   await page.setViewportSize({ width: 600, height: 800 });
   const dialog = await openSettings(page);
+  await expect(dialog.locator(".ww-theme-switch")).toHaveCSS("border-radius", "12px");
+  await expect(dialog.locator(".ww-theme-switch .n-radio-button").first()).toHaveCSS(
+    "border-top-left-radius",
+    "12px",
+  );
 
   const box = await dialog.boundingBox();
   expect(box).not.toBeNull();
-  expect(box!.x).toBeGreaterThanOrEqual(15);
-  expect(600 - (box!.x + box!.width)).toBeGreaterThanOrEqual(15);
+  expect(box!.x).toBe(0);
+  expect(box!.width).toBe(600);
+  expect(box!.height).toBe(800);
 
   const exportButton = page.getByRole("button", { name: "导出全部备份" });
   await expect(exportButton).toBeVisible();
-  await expect(exportButton).toHaveCSS("height", "28px");
+  await expect(exportButton).toHaveCSS("height", "40px");
   await expect(exportButton.locator(".n-button__content")).toHaveCSS("gap", "6px");
 
   await page.getByText("深色", { exact: true }).click();
@@ -129,8 +176,8 @@ test("设置页在 360px 下卡片内容不会被横向裁切", async ({ page })
 
   const box = await dialog.boundingBox();
   expect(box).not.toBeNull();
-  expect(box!.x).toBeGreaterThanOrEqual(15);
-  expect(360 - (box!.x + box!.width)).toBeGreaterThanOrEqual(15);
+  expect(box!.x).toBe(0);
+  expect(box!.width).toBe(360);
 
   const widths = await dialog.evaluate((element) => {
     const settings = element.querySelector<HTMLElement>(".ww-settings-actions");

@@ -1,7 +1,7 @@
 import type { RouteRecordRaw } from "vue-router";
 
 export const SCHEDULE_APP_ID = "schedule";
-export const SCHEDULE_APP_NAME = "日程任务";
+export const SCHEDULE_APP_NAME = "日程";
 export const SCHEDULE_APP_DESCRIPTION = "安排日程与跟踪待办任务";
 
 export const scheduleAppRoute: RouteRecordRaw = {

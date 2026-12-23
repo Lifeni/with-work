@@ -3,8 +3,8 @@ import type { RandomToolId } from "@/types";
 import { RANDOM_TOOLS } from "./tools";
 
 export const RANDOM_APP_ID = "random";
-export const RANDOM_APP_NAME = "随机工具";
-export const RANDOM_APP_DESCRIPTION = "转盘、随机数字与抽签分组";
+export const RANDOM_APP_NAME = "随机";
+export const RANDOM_APP_DESCRIPTION = "转盘、数字与抽签分组";
 export const RANDOM_ROUTE_NAME = "random";
 
 const TOOL_VIEW_LOADERS = {
@@ -22,7 +22,7 @@ export const randomAppRoute: RouteRecordRaw = {
   meta: {
     appId: RANDOM_APP_ID,
     appName: RANDOM_APP_NAME,
-    mainLabel: "随机工具",
+    mainLabel: RANDOM_APP_NAME,
   },
   children: [
     ...RANDOM_TOOLS.map((tool) => ({

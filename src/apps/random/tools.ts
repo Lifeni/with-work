@@ -14,7 +14,7 @@ export interface RandomToolDefinition {
 export const RANDOM_TOOLS: readonly RandomToolDefinition[] = [
   {
     id: "wheel",
-    name: "随机转盘",
+    name: "转盘",
     description: "输入候选项，转盘会等概率抽出一个结果。",
     path: "/random/wheel",
     routeName: "random-wheel",
@@ -22,7 +22,7 @@ export const RANDOM_TOOLS: readonly RandomToolDefinition[] = [
   },
   {
     id: "numbers",
-    name: "随机数字",
+    name: "数字",
     description: "生成指定范围的随机整数，也可以快捷掷骰子或抛硬币。",
     path: "/random/numbers",
     routeName: "random-numbers",
@@ -30,7 +30,7 @@ export const RANDOM_TOOLS: readonly RandomToolDefinition[] = [
   },
   {
     id: "pick",
-    name: "随机抽签",
+    name: "抽签",
     description: "从名单中抽取一个或多个结果，可选抽中后移出。",
     path: "/random/pick",
     routeName: "random-pick",
@@ -38,7 +38,7 @@ export const RANDOM_TOOLS: readonly RandomToolDefinition[] = [
   },
   {
     id: "shuffle",
-    name: "洗牌分组",
+    name: "洗牌",
     description: "随机打乱顺序，或把列表均衡分成若干组。",
     path: "/random/shuffle",
     routeName: "random-shuffle",

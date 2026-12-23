@@ -11,6 +11,7 @@ import { useStatusStore } from "@/stores/status";
 import { useUiStore } from "@/stores/ui";
 import { useScheduleStore } from "@/stores/schedule";
 
+const props = withDefaults(defineProps<{ compact?: boolean }>(), { compact: false });
 const wsStore = useWorkspaceStore();
 const statusStore = useStatusStore();
 const uiStore = useUiStore();
@@ -35,6 +36,13 @@ const boundFile = computed(() =>
     : undefined,
 );
 const online = ref(navigator.onLine);
+const showCompact = computed(
+  () =>
+    !props.compact ||
+    otherTabCount.value > 0 ||
+    !online.value ||
+    persistenceState.status === "error",
+);
 const syncOnline = () => {
   online.value = navigator.onLine;
 };
@@ -53,6 +61,7 @@ const saveStatus = computed(() => {
     return {
       icon: AlertTriangle,
       text: "保存失败",
+      shortText: "保存失败",
       className: "text-destructive",
       spin: false,
     };
@@ -61,6 +70,7 @@ const saveStatus = computed(() => {
     return {
       icon: Refresh,
       text: "保存中…",
+      shortText: "保存中…",
       className: "",
       spin: true,
     };
@@ -70,6 +80,7 @@ const saveStatus = computed(() => {
     text: persistenceState.savedAt
       ? `已自动保存 ${formatTime(persistenceState.savedAt)}`
       : "已自动保存",
+    shortText: "已保存",
     className: "",
     spin: false,
   };
@@ -78,9 +89,11 @@ const saveStatus = computed(() => {
 
 <template>
   <footer
-    class="flex h-6 shrink-0 items-center gap-3 border-t border-border bg-muted px-3 text-[11px] text-muted-foreground"
+    v-if="showCompact"
+    class="flex shrink-0 items-center border-t border-border bg-muted text-muted-foreground"
+    :class="props.compact ? 'h-6 gap-2 px-3 text-[11px]' : 'h-6 gap-3 px-3 text-[11px]'"
   >
-    <template v-if="uiStore.settingsOpen">
+    <template v-if="!props.compact && uiStore.settingsOpen">
       <span class="flex items-center gap-1.5">
         <span class="font-medium text-foreground/80">设置</span>
         <span>·</span>
@@ -88,9 +101,9 @@ const saveStatus = computed(() => {
       </span>
     </template>
     <template v-else>
-      <span class="font-medium text-foreground/80">{{ contextLabel }}</span>
+      <span class="min-w-0 truncate font-medium text-foreground/80">{{ contextLabel }}</span>
     </template>
-    <template v-if="isTextApp">
+    <template v-if="isTextApp && !props.compact">
       <span
         v-if="boundFile"
         class="hidden min-w-0 max-w-60 items-center gap-1 lg:flex"
@@ -102,7 +115,7 @@ const saveStatus = computed(() => {
       <span class="hidden md:inline">行 {{ statusStore.line }} · 列 {{ statusStore.col }}</span>
       <span class="hidden sm:inline">左 {{ left.length }} 字符 · 右 {{ right.length }} 字符</span>
     </template>
-    <template v-else-if="isScheduleApp">
+    <template v-else-if="isScheduleApp && !props.compact">
       <span class="hidden sm:inline">{{ scheduleStore.events.length }} 项日程</span>
       <span>{{ pendingScheduleTasks }} 项待办</span>
     </template>
@@ -110,13 +123,14 @@ const saveStatus = computed(() => {
     <div class="flex-1" />
     <span
       v-if="otherTabCount > 0"
-      class="hidden items-center gap-1 sm:flex"
+      :class="props.compact ? 'flex items-center gap-1' : 'hidden items-center gap-1 sm:flex'"
       :title="`检测到 ${otherTabCount} 个其他标签页；同时编辑时可能发生后写覆盖`"
       role="status"
       aria-live="polite"
     >
       <AlertTriangle class="size-3" aria-hidden="true" />
-      {{ otherTabCount }} 个其他标签页
+      <template v-if="props.compact">{{ otherTabCount }} 个标签</template>
+      <template v-else>{{ otherTabCount }} 个其他标签页</template>
     </span>
     <span
       v-if="!online"
@@ -136,11 +150,10 @@ const saveStatus = computed(() => {
     >
       <component
         :is="saveStatus.icon"
-        class="size-3"
-        :class="{ 'animate-spin': saveStatus.spin }"
+        :class="[props.compact ? 'size-2.5' : 'size-3', { 'animate-spin': saveStatus.spin }]"
         aria-hidden="true"
       />
-      {{ saveStatus.text }}
+      {{ props.compact ? saveStatus.shortText : saveStatus.text }}
     </span>
   </footer>
 </template>

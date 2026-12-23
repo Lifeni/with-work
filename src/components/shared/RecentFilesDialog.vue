@@ -33,6 +33,7 @@ async function remove(id: string, name: string) {
     title="最近文件"
     description="从最近历史移除不会解除当前工作区的文件绑定。"
     content-class="max-w-xl"
+    mobile-fullscreen
     @update:open="(value: boolean) => emit('update:open', value)"
   >
     <div v-if="items.length > 0" class="max-h-72 space-y-1.5 overflow-y-auto">

@@ -49,6 +49,7 @@ function onFileChange(event: Event) {
     :title="props.title"
     :description="props.description"
     :content-class="props.contentClass"
+    mobile-fullscreen
     @update:open="(value: boolean) => emit('update:open', value)"
   >
     <slot />

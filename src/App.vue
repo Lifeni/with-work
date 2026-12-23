@@ -8,15 +8,18 @@ import SettingsDialog from "@/components/shared/SettingsDialog.vue";
 import ToastViewport from "@/components/shared/ToastViewport.vue";
 import PwaUpdatePrompt from "@/components/shared/PwaUpdatePrompt.vue";
 import CommandPalette from "@/components/shared/CommandPalette.vue";
+import MobileTabBar from "@/components/shared/MobileTabBar.vue";
 import { useSettingsStore } from "@/stores/settings";
 import { useUiStore } from "@/stores/ui";
 import { startMultiTabGuard } from "@/lib/multiTab";
 import { createNaiveThemeOverrides } from "@/lib/naiveTheme";
 import { initTheme, resolveTheme } from "@/lib/theme";
+import { useMobileLayout } from "@/hooks/useMobileLayout";
 
 const uiStore = useUiStore();
 const settingsStore = useSettingsStore();
 const route = useRoute();
+const isMobileLayout = useMobileLayout();
 const pwaUpdateEnabled = import.meta.env.PROD;
 let stopMultiTabGuard: (() => void) | null = null;
 
@@ -44,7 +47,7 @@ const mainLabel = computed(() => route.meta.mainLabel ?? "工作台内容");
     :locale="zhCN"
     :date-locale="dateZhCN"
   >
-    <div class="flex h-dvh flex-col overflow-hidden bg-background text-foreground">
+    <div class="ww-app-shell flex h-dvh flex-col overflow-hidden bg-background text-foreground">
       <a
         href="#ww-app-main"
         class="sr-only focus:not-sr-only focus:fixed focus:left-3 focus:top-3 focus:z-[300] focus:rounded-md focus:bg-primary focus:px-3 focus:py-2 focus:text-xs focus:text-primary-foreground focus:shadow-lg"
@@ -53,7 +56,7 @@ const mainLabel = computed(() => route.meta.mainLabel ?? "工作台内容");
       </a>
       <h1 class="sr-only">一点微小的工作</h1>
       <div class="flex min-h-0 flex-1">
-        <ToolsRail />
+        <ToolsRail v-if="!isMobileLayout" />
         <main
           id="ww-app-main"
           :aria-label="mainLabel"
@@ -68,7 +71,11 @@ const mainLabel = computed(() => route.meta.mainLabel ?? "工作台内容");
           </RouterView>
         </main>
       </div>
-      <StatusBar />
+      <template v-if="isMobileLayout">
+        <StatusBar compact />
+        <MobileTabBar />
+      </template>
+      <StatusBar v-else />
       <SettingsDialog :open="uiStore.settingsOpen" @update:open="uiStore.setSettingsOpen($event)" />
       <PwaUpdatePrompt :enabled="pwaUpdateEnabled" />
       <ToastViewport />

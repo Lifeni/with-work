@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mount } from "@vue/test-utils";
+import { flushPromises, mount } from "@vue/test-utils";
 import { nextTick } from "vue";
 import { NDropdown } from "naive-ui";
 import TitleBar from "@/components/shared/TitleBar.vue";
@@ -164,7 +164,10 @@ describe("TitleBar 工作区标签", () => {
     wrapper.findComponent(NDropdown).vm.$emit("select", "rename");
     await nextTick();
 
-    expect(wrapper.find("header input.text-xs").exists()).toBe(true);
+    const input = wrapper.get("header input.text-xs");
+    await vi.waitFor(() => {
+      expect(document.activeElement).toBe(input.element);
+    });
     wrapper.unmount();
   });
 
@@ -259,5 +262,65 @@ describe("TitleBar 暂存区开关", () => {
 
     expect(document.activeElement?.getAttribute("aria-label")).toBe("折叠暂存区");
     wrapper.unmount();
+  });
+});
+
+describe("TitleBar 手机工作区菜单", () => {
+  it("手机端用工作区菜单集中提供新建、重命名、关闭与清空入口", async () => {
+    const originalMatchMedia = window.matchMedia;
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: vi.fn((query: string) => ({
+        matches: query.includes("max-width: 767px"),
+        media: query,
+        onchange: null,
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        addListener: () => {},
+        removeListener: () => {},
+        dispatchEvent: () => false,
+      })),
+    });
+
+    try {
+      const store = useWorkspaceStore();
+      store.createWorkspace();
+      const wrapper = mountBar();
+
+      expect(wrapper.find('[aria-label="清空工作区"]').exists()).toBe(false);
+      expect(wrapper.get('[role="tab"]').attributes("aria-haspopup")).toBeUndefined();
+      await wrapper.get('[aria-label="工作区操作"]').trigger("click");
+      await flushPromises();
+      await nextTick();
+
+      const dialog = document.body.querySelector<HTMLElement>(
+        '[role="dialog"][aria-label="工作区"]',
+      );
+      expect(dialog).not.toBeNull();
+      expect(dialog?.textContent).toContain("新建工作区");
+      expect(dialog?.textContent).toContain("重命名当前");
+      expect(dialog?.textContent).toContain("关闭当前");
+      expect(dialog?.textContent).toContain("清空全部");
+      const menu = dialog!.querySelector<HTMLElement>('[role="menu"][aria-label="工作区操作"]')!;
+      const items = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+      const secondFocus = vi.spyOn(items[1]!, "focus");
+      items[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+      expect(secondFocus).toHaveBeenCalled();
+      secondFocus.mockRestore();
+
+      const newButton = [...dialog!.querySelectorAll("button")].find((button) =>
+        button.textContent?.includes("新建工作区"),
+      );
+      newButton!.click();
+      await flushPromises();
+      await nextTick();
+      expect(store.workspaces).toHaveLength(2);
+      wrapper.unmount();
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: originalMatchMedia,
+      });
+    }
   });
 });

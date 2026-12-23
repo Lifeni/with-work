@@ -3,29 +3,13 @@ import { computed, onBeforeUnmount, ref } from "vue";
 import { Download, Search, Settings, Trash, Upload } from "@vicons/tabler";
 import { NTooltip } from "naive-ui";
 import { RouterLink, useRoute } from "vue-router";
-import ConfirmDialog from "@/components/shared/ConfirmDialog.vue";
 import FileMenu from "@/components/shared/FileMenu.vue";
+import WorkbenchDataActions from "@/components/shared/WorkbenchDataActions.vue";
 import DropdownMenu from "@/components/ui/dropdown-menu.vue";
 import TooltipIconButton from "@/components/ui/tooltip-icon-button.vue";
 import favicon from "@/assets/favicon.svg";
-import {
-  applyBackup,
-  clearAllData,
-  exportBackup,
-  exportCurrentWorkspace,
-  exportRules,
-  exportTemplates,
-  parseBackup,
-  parseRules,
-  parseTemplates,
-} from "@/lib/backup";
 import { cn } from "@/lib/utils";
-import { useJsonFileImport } from "@/hooks/useJsonFileImport";
-import { useRulesStore } from "@/stores/rules";
-import { useTemplatesStore } from "@/stores/templates";
-import { useToastStore } from "@/stores/toast";
 import { useUiStore } from "@/stores/ui";
-import type { BackupData, ReplaceRule, SortTemplate } from "@/types";
 import { WORKBENCH_APPS } from "@/workbench/apps";
 
 /**
@@ -33,7 +17,6 @@ import { WORKBENCH_APPS } from "@/workbench/apps";
  */
 const uiStore = useUiStore();
 const route = useRoute();
-const toast = useToastStore().push;
 
 const appTooltipId = ref<string | null>(null);
 let appTooltipShowTimer: number | undefined;
@@ -64,58 +47,19 @@ function hideAppTooltip() {
 
 onBeforeUnmount(clearAppTooltipTimer);
 
-const pendingBackup = ref<BackupData | null>(null);
-const pendingCollectionImport = ref<
-  { kind: "rules"; items: ReplaceRule[] } | { kind: "templates"; items: SortTemplate[] } | null
->(null);
-const confirmImport = ref(false);
-const confirmClearAll = ref(false);
-const clearingAll = ref(false);
-const backupRef = ref<HTMLInputElement | null>(null);
-const rulesRef = ref<HTMLInputElement | null>(null);
-const templatesRef = ref<HTMLInputElement | null>(null);
+type DataActionsHandle = {
+  chooseBackup: () => void;
+  chooseRules: () => void;
+  chooseTemplates: () => void;
+  requestClearAll: () => void;
+  downloadBackup: () => void;
+  downloadRules: () => void;
+  downloadTemplates: () => void;
+  downloadWorkspace: () => void;
+};
+const dataActionsRef = ref<DataActionsHandle | null>(null);
 
-const pendingCollectionDescription = computed(() => {
-  const pending = pendingCollectionImport.value;
-  if (!pending) return undefined;
-  if (pending.kind === "rules") {
-    return `将用导入的 ${pending.items.length} 条规则覆盖当前 ${useRulesStore().rules.length} 条规则，确定继续吗？`;
-  }
-  return `将用导入的 ${pending.items.length} 个模板覆盖当前 ${useTemplatesStore().templates.length} 个模板，确定继续吗？`;
-});
-
-const importBackupFile = useJsonFileImport<BackupData>(
-  (raw) => {
-    const result = parseBackup(raw);
-    return result.ok ? { ok: true, data: result.data } : result;
-  },
-  (data) => {
-    pendingBackup.value = data;
-    confirmImport.value = true;
-  },
-);
-
-const importRulesFile = useJsonFileImport<ReplaceRule[]>(
-  (raw) => {
-    const result = parseRules(raw);
-    return result.ok ? { ok: true, data: result.rules } : result;
-  },
-  (rules) => {
-    pendingCollectionImport.value = { kind: "rules", items: rules };
-  },
-);
-
-const importTemplatesFile = useJsonFileImport<SortTemplate[]>(
-  (raw) => {
-    const result = parseTemplates(raw);
-    return result.ok ? { ok: true, data: result.templates } : result;
-  },
-  (templates) => {
-    pendingCollectionImport.value = { kind: "templates", items: templates };
-  },
-);
-
-/** 导出菜单项：当前工作区导出仅在文字处理应用提供 */
+/** 导出菜单项：当前工作区导出仅在文本应用提供 */
 const exportMenuOptions = computed(() => [
   { key: "export-backup", label: "导出全部备份", icon: Download },
   { key: "sep1", divider: true },
@@ -144,16 +88,16 @@ const importMenuOptions = [
 function onExportMenuSelect(key: string) {
   switch (key) {
     case "export-backup":
-      exportBackup();
+      dataActionsRef.value?.downloadBackup();
       break;
     case "export-rules":
-      exportRules();
+      dataActionsRef.value?.downloadRules();
       break;
     case "export-templates":
-      exportTemplates();
+      dataActionsRef.value?.downloadTemplates();
       break;
     case "export-workspace":
-      exportCurrentWorkspace();
+      dataActionsRef.value?.downloadWorkspace();
       break;
   }
 }
@@ -161,52 +105,17 @@ function onExportMenuSelect(key: string) {
 function onImportMenuSelect(key: string) {
   switch (key) {
     case "import-backup":
-      backupRef.value?.click();
+      dataActionsRef.value?.chooseBackup();
       break;
     case "import-rules":
-      rulesRef.value?.click();
+      dataActionsRef.value?.chooseRules();
       break;
     case "import-templates":
-      templatesRef.value?.click();
+      dataActionsRef.value?.chooseTemplates();
       break;
     case "clear-all":
-      confirmClearAll.value = true;
+      dataActionsRef.value?.requestClearAll();
       break;
-  }
-}
-
-const onBackupFile = (e: Event) => {
-  const input = e.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = "";
-  if (!file) return;
-  void importBackupFile(file);
-};
-
-const onRulesFile = (e: Event) => {
-  const input = e.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = "";
-  if (!file) return;
-  void importRulesFile(file);
-};
-
-const onTemplatesFile = (e: Event) => {
-  const input = e.target as HTMLInputElement;
-  const file = input.files?.[0];
-  input.value = "";
-  if (!file) return;
-  void importTemplatesFile(file);
-};
-
-async function handleClearAll() {
-  if (clearingAll.value) return;
-  clearingAll.value = true;
-  const cleared = await clearAllData();
-  clearingAll.value = false;
-  if (!cleared) {
-    confirmClearAll.value = false;
-    toast("清空失败，请稍后重试");
   }
 }
 </script>
@@ -333,81 +242,6 @@ async function handleClearAll() {
         <Settings class="size-[18px]" />
       </TooltipIconButton>
     </div>
-
-    <input
-      ref="backupRef"
-      type="file"
-      accept=".json,application/json"
-      class="hidden"
-      @change="onBackupFile"
-    />
-    <input
-      ref="rulesRef"
-      type="file"
-      accept=".json,application/json"
-      class="hidden"
-      @change="onRulesFile"
-    />
-    <input
-      ref="templatesRef"
-      type="file"
-      accept=".json,application/json"
-      class="hidden"
-      @change="onTemplatesFile"
-    />
-
-    <ConfirmDialog
-      :open="confirmImport"
-      title="导入备份"
-      description="导入备份将覆盖工作区、暂存区、规则、模板、随机工具、日程任务与设置，并解除当前工作区的文件绑定，确定继续吗？"
-      confirm-text="覆盖导入"
-      destructive
-      @confirm="
-        async () => {
-          if (pendingBackup) {
-            await applyBackup(pendingBackup);
-            toast('备份已导入');
-          }
-          confirmImport = false;
-          pendingBackup = null;
-        }
-      "
-      @cancel="
-        () => {
-          confirmImport = false;
-          pendingBackup = null;
-        }
-      "
-    />
-    <ConfirmDialog
-      :open="pendingCollectionImport !== null"
-      :title="pendingCollectionImport?.kind === 'templates' ? '导入排序模板' : '导入替换规则'"
-      :description="pendingCollectionDescription"
-      confirm-text="覆盖导入"
-      destructive
-      @confirm="
-        () => {
-          const pending = pendingCollectionImport;
-          if (pending?.kind === 'rules') {
-            useRulesStore().replaceAll(pending.items);
-            toast(`已导入 ${pending.items.length} 条替换规则`);
-          } else if (pending?.kind === 'templates') {
-            useTemplatesStore().replaceAll(pending.items);
-            toast(`已导入 ${pending.items.length} 个排序模板`);
-          }
-          pendingCollectionImport = null;
-        }
-      "
-      @cancel="pendingCollectionImport = null"
-    />
-    <ConfirmDialog
-      :open="confirmClearAll"
-      title="清空所有数据"
-      description="将删除本地保存的全部工作区、暂存区、规则、随机工具、日程任务与设置，此操作不可恢复。"
-      confirm-text="全部清空"
-      destructive
-      @confirm="handleClearAll"
-      @cancel="confirmClearAll = false"
-    />
   </aside>
+  <WorkbenchDataActions ref="dataActionsRef" />
 </template>

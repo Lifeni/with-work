@@ -2,7 +2,7 @@ import type { NavigationGuardReturn, RouteLocationNormalized, RouteRecordRaw } f
 import { useWorkspaceStore } from "@/stores/workspace";
 
 export const TEXT_APP_ID = "text";
-export const TEXT_APP_NAME = "文字处理";
+export const TEXT_APP_NAME = "文本";
 export const TEXT_APP_DESCRIPTION = "整理、比较和转换文本";
 export const TEXT_ROUTE_NAME = "text";
 

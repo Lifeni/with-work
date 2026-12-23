@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, ref } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref } from "vue";
 import {
   ArrowsLeftRight,
   ClipboardCheck,
@@ -14,6 +14,7 @@ import StagingTemplatePanel from "@/components/shared/staging/StagingTemplatePan
 import Textarea from "@/components/ui/textarea.vue";
 import { cn } from "@/lib/utils";
 import { usePointerResize } from "@/hooks/usePointerResize";
+import { useMobileLayout } from "@/hooks/useMobileLayout";
 import {
   MAX_STAGING_WIDTH,
   MAX_TEMPLATE_HEIGHT,
@@ -29,6 +30,7 @@ const stagingStore = useStagingStore();
 const uiStore = useUiStore();
 const settingsStore = useSettingsStore();
 const toast = useToastStore().push;
+const isMobileLayout = useMobileLayout();
 
 const stagingWidth = ref(settingsStore.stagingWidth ?? 320);
 const templateHeight = ref(settingsStore.stagingTemplateHeight ?? 240);
@@ -37,6 +39,12 @@ const outerRef = ref<HTMLDivElement | null>(null);
 
 const draft = ref("");
 const confirmClear = ref(false);
+const panelWidth = computed(() =>
+  isMobileLayout.value
+    ? `min(${stagingWidth.value}px, calc(100vw - 2.5rem))`
+    : `min(${stagingWidth.value}px, 100vw)`,
+);
+const panelMaxWidth = computed(() => (isMobileLayout.value ? "calc(100vw - 2.5rem)" : "100vw"));
 
 const NARROW_QUERY = "(max-width: 1023px)";
 const narrowQuery = window.matchMedia(NARROW_QUERY);
@@ -94,7 +102,9 @@ function applyStagingWidth(width: number) {
   stagingWidth.value = next;
   settingsStore.setStagingWidth(next);
   if (outerRef.value) {
-    const width = `min(${next}px, 100vw)`;
+    const width = isMobileLayout.value
+      ? `min(${next}px, calc(100vw - 2.5rem))`
+      : `min(${next}px, 100vw)`;
     outerRef.value.style.width = width;
     outerRef.value.style.minWidth = width;
     outerRef.value.style.maxWidth = "100vw";
@@ -165,20 +175,20 @@ const heightResize = usePointerResize({
       cn(
         'relative min-w-0 bg-card',
         uiStore.stagingOpen
-          ? 'fixed inset-y-0 left-0 z-40 shadow-2xl lg:z-auto lg:shadow-none'
+          ? 'fixed inset-y-0 left-0 z-40 pl-[env(safe-area-inset-left)] pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] shadow-2xl lg:z-auto lg:pl-0 lg:pt-0 lg:pb-0 lg:shadow-none'
           : 'hidden lg:block',
         'lg:relative lg:shrink-0 lg:grow-0 lg:border-r lg:border-border',
       )
     "
     :style="{
-      width: uiStore.stagingOpen ? `min(${stagingWidth}px, 100vw)` : '0px',
-      minWidth: uiStore.stagingOpen ? `min(${stagingWidth}px, 100vw)` : '0px',
-      maxWidth: uiStore.stagingOpen ? '100vw' : '0px',
-      flexBasis: uiStore.stagingOpen ? `min(${stagingWidth}px, 100vw)` : '0px',
+      width: uiStore.stagingOpen ? panelWidth : '0px',
+      minWidth: uiStore.stagingOpen ? panelWidth : '0px',
+      maxWidth: uiStore.stagingOpen ? panelMaxWidth : '0px',
+      flexBasis: uiStore.stagingOpen ? panelWidth : '0px',
     }"
   >
     <div ref="panelRef" class="flex h-full min-w-0 flex-col overflow-hidden">
-      <div class="flex h-9 items-center gap-2 border-b border-border px-3">
+      <div class="flex min-h-9 items-center gap-2 border-b border-border px-3">
         <Button
           variant="ghost"
           size="icon-sm"

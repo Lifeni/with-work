@@ -99,6 +99,7 @@ function execute() {
     :title="props.tool?.name"
     :description="props.tool?.description"
     content-class="max-w-lg"
+    mobile-fullscreen
     @update:open="(v: boolean) => !v && emit('close')"
   >
     <div class="space-y-3">

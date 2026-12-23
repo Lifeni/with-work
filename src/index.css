@@ -448,14 +448,406 @@
     transform: translateY(0);
   }
 }
+@keyframes ww-sheet-in {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
 .ww-overlay {
   animation: ww-fade-in 0.12s ease-out;
 }
 .ww-dialog-content {
   animation: ww-pop-in 0.15s ease-out;
 }
+.ww-sheet-handle {
+  display: none;
+}
 .ww-toast {
   animation: ww-toast-in 0.18s ease-out;
+}
+
+.ww-app-shell {
+  padding-top: env(safe-area-inset-top);
+  padding-bottom: env(safe-area-inset-bottom);
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
+}
+
+.ww-mobile-tabbar {
+  padding-bottom: max(0.25rem, env(safe-area-inset-bottom));
+}
+
+/* 移动端分段控件与底部操作面板的通用外观 */
+@layer components {
+  .ww-segmented {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 16px;
+    background: color-mix(in oklab, var(--muted) 85%, transparent);
+  }
+  .ww-segmented-item {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 10px;
+    border-radius: 13px;
+    color: var(--muted-foreground);
+    font-size: 13px;
+    font-weight: 500;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease,
+      box-shadow 0.15s ease;
+  }
+  .ww-segmented-item[aria-pressed="true"],
+  .ww-segmented-item[aria-selected="true"],
+  .ww-segmented-item[aria-current="page"] {
+    background: var(--card);
+    color: var(--foreground);
+    box-shadow:
+      0 1px 2px rgb(0 0 0 / 0.06),
+      0 1px 1px rgb(0 0 0 / 0.04);
+  }
+  .ww-sheet-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px;
+    border-radius: 16px;
+    background: color-mix(in oklab, var(--muted) 55%, transparent);
+  }
+  .ww-sheet-row {
+    display: flex;
+    width: 100%;
+    min-height: 48px;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    border-radius: 12px;
+    color: var(--foreground);
+    font-size: 14px;
+    line-height: 1.35;
+    text-align: left;
+    transition: background-color 0.15s ease;
+  }
+  .ww-sheet-row:hover,
+  .ww-sheet-row:focus-visible {
+    background: var(--card);
+  }
+  .ww-sheet-row:active {
+    background: color-mix(in oklab, var(--card) 70%, var(--muted));
+  }
+  .ww-sheet-row:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .ww-sheet-row--danger {
+    color: var(--destructive);
+  }
+  .ww-sheet-row--danger:hover,
+  .ww-sheet-row--danger:focus-visible {
+    background: color-mix(in oklab, var(--destructive) 10%, transparent);
+  }
+  .ww-sheet-section-label {
+    margin: 0;
+    padding: 0 4px;
+    color: var(--muted-foreground);
+    font-size: 12px;
+    font-weight: 500;
+  }
+}
+
+@media (max-width: 767px), (max-height: 520px) and (pointer: coarse) {
+  .ww-app-shell {
+    padding-bottom: 0;
+  }
+
+  .ww-dialog-content:not(.ww-dialog-mobile-fullscreen):not(.ww-dialog-mobile-sheet) {
+    max-width: calc(
+      100vw - 2rem - env(safe-area-inset-left) - env(safe-area-inset-right)
+    ) !important;
+    border-radius: 1rem !important;
+  }
+
+  .ww-dialog-content.ww-dialog-mobile-sheet {
+    align-self: flex-end !important;
+    width: 100% !important;
+    max-width: min(560px, 100vw) !important;
+    max-height: 86dvh;
+    margin: auto auto 0 !important;
+    padding-top: 1.5rem !important;
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom)) !important;
+    padding-left: calc(1rem + env(safe-area-inset-left)) !important;
+    padding-right: calc(1rem + env(safe-area-inset-right)) !important;
+    border-bottom-width: 0 !important;
+    border-radius: 1.5rem 1.5rem 0 0 !important;
+    animation: ww-sheet-in 0.22s cubic-bezier(0.22, 1, 0.36, 1) !important;
+    transform: none !important;
+    box-shadow: 0 -12px 40px rgb(0 0 0 / 0.18);
+  }
+
+  .ww-dialog-content.ww-dialog-mobile-sheet .ww-sheet-handle {
+    position: sticky;
+    top: -1.5rem;
+    z-index: 3;
+    display: flex;
+    flex: 0 0 auto;
+    align-self: center;
+    width: 56px;
+    height: 24px;
+    min-width: 0;
+    min-height: 0;
+    margin-top: -1.5rem;
+    margin-bottom: -1rem;
+    padding: 0;
+    align-items: center;
+    justify-content: center;
+    border: 0;
+    border-radius: 9999px;
+    background: transparent;
+    cursor: grab;
+    touch-action: none;
+  }
+
+  .ww-dialog-content.ww-dialog-mobile-sheet .ww-sheet-handle::after {
+    content: "";
+    width: 2.25rem;
+    height: 0.25rem;
+    border-radius: 9999px;
+    background: var(--border);
+  }
+
+  .ww-dialog-content.ww-dialog-mobile-sheet .ww-sheet-handle:active {
+    cursor: grabbing;
+  }
+
+  .ww-dialog-content.ww-dialog-mobile-sheet > div:first-child {
+    padding-right: 2.5rem;
+  }
+
+  .ww-dialog-content.ww-dialog-mobile-sheet > div:first-child h2 {
+    font-size: 1.125rem;
+    line-height: 1.35;
+  }
+
+  .ww-dialog-content.ww-dialog-mobile-sheet .ww-dialog-close {
+    top: 1rem;
+    right: calc(1rem + env(safe-area-inset-right));
+    display: inline-flex;
+    min-width: 40px;
+    min-height: 40px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 9999px;
+    background: var(--muted);
+  }
+
+  .ww-dialog-content.ww-dialog-mobile-fullscreen {
+    width: 100vw !important;
+    max-width: none !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    border-width: 0 !important;
+    animation: ww-fade-in 0.12s ease-out;
+    transform: none !important;
+    padding-top: calc(1rem + env(safe-area-inset-top));
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+    padding-left: calc(1rem + env(safe-area-inset-left));
+    padding-right: calc(1rem + env(safe-area-inset-right));
+  }
+
+  .ww-dialog-content.ww-dialog-mobile-fullscreen.ww-month-calendar-dialog {
+    padding-left: calc(0.25rem + env(safe-area-inset-left));
+    padding-right: calc(0.25rem + env(safe-area-inset-right));
+  }
+
+  .ww-dialog-mobile-fullscreen.ww-month-calendar-dialog > div:first-child {
+    padding-left: 0.25rem;
+  }
+
+  .ww-dialog-mobile-fullscreen > div:first-child {
+    padding-right: 2.75rem;
+  }
+
+  .ww-dialog-mobile-fullscreen > div:first-child h2 {
+    font-size: 1.25rem;
+    line-height: 1.35;
+  }
+
+  .ww-dialog-mobile-fullscreen .ww-dialog-close {
+    position: fixed;
+    top: calc(0.75rem + env(safe-area-inset-top));
+    right: calc(0.75rem + env(safe-area-inset-right));
+    z-index: 1;
+    background: var(--card);
+    min-width: 44px;
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ww-pwa-update-prompt {
+    right: calc(0.75rem + env(safe-area-inset-right));
+    bottom: calc(4.75rem + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 1.5rem - env(safe-area-inset-left) - env(safe-area-inset-right));
+    border-radius: 1rem;
+  }
+
+  .ww-toast-viewport {
+    right: calc(0.75rem + env(safe-area-inset-right));
+    bottom: calc(4.75rem + env(safe-area-inset-bottom));
+    max-width: calc(100vw - 1.5rem - env(safe-area-inset-left) - env(safe-area-inset-right));
+  }
+
+  .ww-toast {
+    border-radius: 0.75rem;
+  }
+
+  .ww-pwa-update-prompt ~ .ww-toast-viewport {
+    bottom: calc(15rem + env(safe-area-inset-bottom));
+  }
+
+  .ww-app-shell:has(footer) .ww-pwa-update-prompt,
+  .ww-app-shell:has(footer) .ww-toast-viewport {
+    bottom: calc(6.25rem + env(safe-area-inset-bottom));
+  }
+
+  .ww-app-shell:has(footer) .ww-pwa-update-prompt ~ .ww-toast-viewport {
+    bottom: calc(16.5rem + env(safe-area-inset-bottom));
+  }
+
+  .ww-command-palette {
+    animation: ww-fade-in 0.12s ease-out;
+    transform: none !important;
+  }
+
+  .ww-settings-actions {
+    padding: 0 !important;
+  }
+
+  .ww-settings-actions section {
+    border-radius: 1rem;
+  }
+
+  .ww-dialog-action {
+    min-height: 38px;
+  }
+}
+
+@layer base {
+  @media (pointer: coarse), (max-width: 767px) {
+    button:not([disabled]),
+    a.n-button[href],
+    [role="button"]:not([aria-disabled="true"]),
+    [role="checkbox"] {
+      min-width: min(32px, 100%);
+      min-height: 32px;
+    }
+  }
+}
+
+@media (pointer: coarse), (max-width: 767px) {
+  .n-input {
+    --n-height: 44px !important;
+    --n-font-size: 16px !important;
+    --n-border-radius: 12px !important;
+    min-height: 44px;
+    border-radius: 12px;
+  }
+
+  .ww-control-text .n-input__input-el,
+  .ww-control-text .n-input__textarea-el,
+  .ww-control-text .n-base-selection,
+  .ww-control-text .n-base-selection-label,
+  .ww-control-text .n-base-selection-input,
+  .ww-control-text .n-base-selection-placeholder,
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+
+  .n-base-selection {
+    --n-height: 44px !important;
+    --n-font-size: 16px !important;
+    --n-border-radius: 12px !important;
+    min-height: 44px;
+    border-radius: 12px;
+  }
+
+  .n-dropdown-option-body,
+  .n-base-select-option {
+    min-height: 44px;
+  }
+
+  .n-dropdown-option-body {
+    display: flex;
+    align-items: center;
+  }
+
+  .ww-theme-switch.n-radio-group {
+    height: 40px !important;
+    line-height: 40px !important;
+    overflow: hidden;
+    border-radius: 12px !important;
+  }
+
+  .ww-theme-switch .n-radio-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    height: 40px;
+    line-height: 40px;
+    min-height: 40px;
+  }
+
+  .ww-theme-switch .n-radio-button:first-child {
+    border-top-left-radius: 12px !important;
+    border-bottom-left-radius: 12px !important;
+  }
+
+  .ww-theme-switch .n-radio-button:last-child {
+    border-top-right-radius: 12px !important;
+    border-bottom-right-radius: 12px !important;
+  }
+
+  .ww-settings-actions .n-button {
+    min-height: 40px;
+  }
+
+  .ww-mobile-tabbar a[href],
+  .ww-mobile-tabbar button {
+    min-width: 0;
+    min-height: 64px;
+  }
+
+  button.ww-toggle {
+    min-width: 0;
+    min-height: 32px;
+  }
+}
+
+@media (max-width: 767px), (max-height: 520px) and (pointer: coarse) {
+  .n-button {
+    --n-height: 32px !important;
+    --n-font-size: 14px !important;
+    border-radius: 10px !important;
+  }
+
+  button.ww-toggle {
+    --n-font-size: 13px !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

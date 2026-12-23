@@ -65,7 +65,7 @@ describe("App 整体布局", () => {
     expect(wrapper.get("h1").text()).toBe("一点微小的工作");
     expect(wrapper.get('a[href="#ww-app-main"]').text()).toBe("跳到工作区");
     expect(wrapper.get("main").attributes("id")).toBe("ww-app-main");
-    expect(wrapper.get("main").attributes("aria-label")).toBe("文字处理工作区");
+    expect(wrapper.get("main").attributes("aria-label")).toBe("文本工作区");
     wrapper.unmount();
   });
 
@@ -156,15 +156,15 @@ describe("App 底部状态栏", () => {
 });
 
 describe("工作台路由", () => {
-  it("默认进入文字处理应用并同步工作区 ID、页面标题与当前应用入口", async () => {
+  it("默认进入文本应用并同步工作区 ID、页面标题与当前应用入口", async () => {
     const { wrapper, router } = await mountApp();
     const workspaceId = useWorkspaceStore().activeId;
 
     expect(workspaceId).toBeTruthy();
     expect(router.currentRoute.value.name).toBe("text");
     expect(router.currentRoute.value.fullPath).toBe(`/editor/${workspaceId}`);
-    expect(document.title).toBe("文字处理 · 一点微小的工作");
-    expect(wrapper.get('a[aria-label="文字处理"]').attributes("aria-current")).toBe("page");
+    expect(document.title).toBe("文本 · 一点微小的工作");
+    expect(wrapper.get('a[aria-label="文本"]').attributes("aria-current")).toBe("page");
     wrapper.unmount();
   });
 
@@ -187,5 +187,46 @@ describe("工作台路由", () => {
     await nextTick();
     expect(store.activeId).toBe(secondId);
     wrapper.unmount();
+  });
+});
+
+describe("手机工作台壳层", () => {
+  it("窄屏隐藏左侧工作台栏并显示底部应用导航，默认不占位显示紧凑状态栏", async () => {
+    const originalMatchMedia = window.matchMedia;
+    const listeners = new Set<() => void>();
+    Object.defineProperty(window, "matchMedia", {
+      configurable: true,
+      value: vi.fn((query: string) => ({
+        matches: query.includes("max-width: 767px"),
+        media: query,
+        onchange: null,
+        addEventListener: (_event: string, listener: () => void) => listeners.add(listener),
+        removeEventListener: (_event: string, listener: () => void) => listeners.delete(listener),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: () => false,
+      })),
+    });
+
+    try {
+      const { wrapper } = await mountApp("/schedule");
+      await flushPromises();
+
+      expect(wrapper.find('aside[aria-label="工作台应用与全局工具"]').exists()).toBe(false);
+      const mobileNav = wrapper.get('nav[aria-label="工作台应用"]');
+      expect(mobileNav.findAll("a[aria-label]")).toHaveLength(3);
+      expect(mobileNav.find('button[aria-label="更多"]').exists()).toBe(true);
+      expect(mobileNav.text().trim()).toBe("");
+      expect(mobileNav.findAll("a, button").every((item) => item.classes().includes("h-16"))).toBe(
+        true,
+      );
+      expect(wrapper.findAll("footer")).toHaveLength(0);
+      wrapper.unmount();
+    } finally {
+      Object.defineProperty(window, "matchMedia", {
+        configurable: true,
+        value: originalMatchMedia,
+      });
+    }
   });
 });

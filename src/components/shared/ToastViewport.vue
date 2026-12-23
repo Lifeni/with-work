@@ -9,7 +9,7 @@ const toastStore = useToastStore();
     role="status"
     aria-live="polite"
     aria-atomic="false"
-    class="pointer-events-none fixed right-3 bottom-32 z-[2100] flex max-w-[min(420px,calc(100vw-24px))] flex-col items-end gap-2"
+    class="ww-toast-viewport pointer-events-none fixed right-3 bottom-32 z-[2100] flex max-w-[min(420px,calc(100vw-24px))] flex-col items-end gap-2"
   >
     <div
       v-for="t in toastStore.toasts"

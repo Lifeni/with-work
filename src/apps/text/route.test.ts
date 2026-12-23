@@ -8,7 +8,7 @@ beforeEach(() => {
   resetStores();
 });
 
-describe("文字处理工作区路由", () => {
+describe("文本应用工作区路由", () => {
   it("没有工作区时创建首个工作区并重定向到带 ID 的 URL", async () => {
     const router = createWorkbenchRouter(createMemoryHistory());
     await router.push("/");

@@ -49,7 +49,7 @@ beforeEach(async () => {
 describe("ToolsRail 文件打开", () => {
   it("左侧应用入口指向文字处理应用并标记当前项", async () => {
     const { wrapper } = await mountRail();
-    const link = wrapper.get('a[aria-label="文字处理"]');
+    const link = wrapper.get('a[aria-label="文本"]');
 
     expect(link.attributes("href")).toBe("/editor");
     expect(link.attributes("aria-current")).toBe("page");
@@ -90,10 +90,10 @@ describe("ToolsRail 文件打开", () => {
   it("日程任务应用标记当前入口并隐藏文字专属入口", async () => {
     const { wrapper } = await mountRail("/schedule");
 
-    const scheduleLink = wrapper.get('a[aria-label="日程任务"]');
+    const scheduleLink = wrapper.get('a[aria-label="日程"]');
     expect(scheduleLink.attributes("href")).toBe("/schedule");
     expect(scheduleLink.attributes("aria-current")).toBe("page");
-    expect(wrapper.get('a[aria-label="文字处理"]').attributes("aria-current")).toBeUndefined();
+    expect(wrapper.get('a[aria-label="文本"]').attributes("aria-current")).toBeUndefined();
     expect(wrapper.findAll('nav[aria-label="工作台应用"] a')).toHaveLength(3);
     expect(wrapper.find('button[aria-label="打开文件与最近文件"]').exists()).toBe(false);
     const exportMenu = wrapper
@@ -108,11 +108,11 @@ describe("ToolsRail 文件打开", () => {
 
   it("键盘聚焦应用入口时显示文字提示", async () => {
     const { wrapper } = await mountRail();
-    const link = wrapper.get('a[aria-label="文字处理"]');
+    const link = wrapper.get('a[aria-label="文本"]');
 
     await link.trigger("focus");
     await vi.waitFor(() => {
-      expect(document.body.textContent).toContain("文字处理");
+      expect(document.body.textContent).toContain("文本");
     });
 
     await link.trigger("blur");

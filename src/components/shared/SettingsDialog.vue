@@ -11,6 +11,7 @@ const emit = defineEmits<{ "update:open": [value: boolean] }>();
     :open="open"
     title="设置"
     content-class="max-w-3xl"
+    mobile-fullscreen
     @update:open="(v: boolean) => emit('update:open', v)"
   >
     <SettingsView />

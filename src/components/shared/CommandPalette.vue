@@ -18,6 +18,7 @@ import { useUiStore } from "@/stores/ui";
 import { useWorkspaceStore } from "@/stores/workspace";
 import { tools } from "@/tools/registry";
 import { WORKBENCH_APPS } from "@/workbench/apps";
+import { useMobileLayout } from "@/hooks/useMobileLayout";
 
 interface PaletteItem {
   id: string;
@@ -33,6 +34,7 @@ const wsStore = useWorkspaceStore();
 const toast = useToastStore().push;
 const route = useRoute();
 const router = useRouter();
+const isMobileLayout = useMobileLayout();
 const query = ref("");
 const selected = ref(0);
 const searchRef = ref<HTMLInputElement | null>(null);
@@ -333,7 +335,12 @@ onUnmounted(() => window.removeEventListener("keydown", onGlobalKeydown, true));
   <Teleport to="body">
     <div
       v-if="uiStore.commandPaletteOpen"
-      class="fixed inset-0 z-[2000] flex items-start justify-center bg-black/35 p-4 pt-[12vh]"
+      class="ww-command-overlay fixed inset-0 z-[2000] flex items-start justify-center bg-black/35"
+      :class="
+        isMobileLayout
+          ? 'pl-[calc(0.5rem+env(safe-area-inset-left))] pr-[calc(0.5rem+env(safe-area-inset-right))] pt-[calc(0.5rem+env(safe-area-inset-top))] pb-[calc(0.5rem+env(safe-area-inset-bottom))]'
+          : 'p-4 pt-[12vh]'
+      "
       @mousedown.self="close"
     >
       <div
@@ -341,7 +348,12 @@ onUnmounted(() => window.removeEventListener("keydown", onGlobalKeydown, true));
         role="dialog"
         aria-modal="true"
         aria-labelledby="ww-command-title"
-        class="ww-dialog-content ww-pop-in flex max-h-[75vh] w-full max-w-xl flex-col gap-3 rounded-lg border border-border bg-card p-4 text-card-foreground shadow-xl"
+        class="ww-command-palette ww-dialog-content ww-pop-in flex w-full flex-col gap-3 border border-border bg-card p-4 text-card-foreground shadow-xl"
+        :class="
+          isMobileLayout
+            ? 'max-h-[calc(100dvh-1rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] max-w-none rounded-2xl'
+            : 'max-h-[75vh] max-w-xl rounded-lg'
+        "
         @keydown="onDialogKeydown"
       >
         <div class="flex items-center justify-between gap-3">
@@ -352,7 +364,7 @@ onUnmounted(() => window.removeEventListener("keydown", onGlobalKeydown, true));
           <button
             type="button"
             aria-label="关闭命令面板"
-            class="rounded-sm p-1 text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+            class="flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
             @click="close"
           >
             <X class="size-4" />
@@ -369,7 +381,8 @@ onUnmounted(() => window.removeEventListener("keydown", onGlobalKeydown, true));
             :aria-expanded="filteredItems.length > 0"
             :aria-activedescendant="filteredItems.length > 0 ? `ww-command-${selected}` : undefined"
             placeholder="搜索工具、应用或操作…"
-            class="h-9 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+            class="min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+            :class="isMobileLayout ? 'min-h-11 text-base' : 'h-9 text-sm'"
             @keydown="onSearchKeydown"
           />
           <kbd
@@ -384,7 +397,8 @@ onUnmounted(() => window.removeEventListener("keydown", onGlobalKeydown, true));
           id="ww-command-list"
           role="listbox"
           aria-label="命令结果"
-          class="max-h-[55vh] overflow-y-auto"
+          class="overflow-y-auto"
+          :class="isMobileLayout ? 'max-h-[calc(100dvh-12rem)]' : 'max-h-[55vh]'"
         >
           <button
             v-for="(item, index) in filteredItems"
@@ -393,8 +407,11 @@ onUnmounted(() => window.removeEventListener("keydown", onGlobalKeydown, true));
             type="button"
             role="option"
             :aria-selected="index === selected"
-            class="flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left transition-colors"
-            :class="index === selected ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60'"
+            class="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition-colors"
+            :class="[
+              index === selected ? 'bg-accent text-accent-foreground' : 'hover:bg-accent/60',
+              isMobileLayout ? 'min-h-12' : '',
+            ]"
             @mouseenter="selected = index"
             @click="execute(item)"
           >
@@ -410,7 +427,9 @@ onUnmounted(() => window.removeEventListener("keydown", onGlobalKeydown, true));
         </div>
         <p v-else class="py-8 text-center text-xs text-muted-foreground">没有匹配的命令</p>
 
-        <p class="m-0 text-[10px] text-muted-foreground">↑↓ 选择 · Enter 执行 · Esc 关闭</p>
+        <p class="m-0 text-[10px] text-muted-foreground" :class="isMobileLayout ? 'hidden' : ''">
+          ↑↓ 选择 · Enter 执行 · Esc 关闭
+        </p>
       </div>
     </div>
   </Teleport>

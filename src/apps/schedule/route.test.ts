@@ -13,7 +13,7 @@ beforeEach(() => {
   resetStores();
 });
 
-describe("日程任务路由", () => {
+describe("日程应用路由", () => {
   it("注册为工作台第三个应用并提供 /schedule 入口", () => {
     expect(WORKBENCH_APPS.map((app) => app.id)).toEqual(["text", "random", "schedule"]);
     expect(WORKBENCH_APPS.find((app) => app.id === SCHEDULE_APP_ID)).toMatchObject({
@@ -30,8 +30,8 @@ describe("日程任务路由", () => {
 
     expect(router.currentRoute.value.name).toBe("schedule");
     expect(router.currentRoute.value.meta.appId).toBe("schedule");
-    expect(router.currentRoute.value.meta.appName).toBe("日程任务");
-    expect(router.currentRoute.value.meta.mainLabel).toBe("日程任务");
-    expect(document.title).toBe("日程任务 · 一点微小的工作");
+    expect(router.currentRoute.value.meta.appName).toBe("日程");
+    expect(router.currentRoute.value.meta.mainLabel).toBe("日程");
+    expect(document.title).toBe("日程 · 一点微小的工作");
   }, 15_000);
 });
