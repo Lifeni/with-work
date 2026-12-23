@@ -2,7 +2,7 @@
 
 本项目遵循 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号沿用现有的 `100.X.Y` 产品版本线。
 
-## [Unreleased]
+## [100.6.0] - 2026-12-24
 
 ### Added
 
@@ -126,7 +126,8 @@
 - 补齐工作区标签、弹窗、下拉菜单、分隔条和动态状态的键盘与读屏交互。
 - 修复多工作区撤销历史、文件写回目标、持久化迁移和 PWA 更新链路中的边界问题。
 
-[Unreleased]: https://github.com/Lifeni/with-work/compare/v100.5.0...HEAD
+[Unreleased]: https://github.com/Lifeni/with-work/compare/v100.6.0...HEAD
+[100.6.0]: https://github.com/Lifeni/with-work/releases/tag/v100.6.0
 [100.5.0]: https://github.com/Lifeni/with-work/releases/tag/v100.5.0
 [100.4.0]: https://github.com/Lifeni/with-work/releases/tag/v100.4.0
 [100.3.2]: https://github.com/Lifeni/with-work/releases/tag/v100.3.2
