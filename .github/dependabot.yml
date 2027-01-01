@@ -17,10 +17,9 @@ updates:
         patterns: ["*"]
         update-types: ["minor", "patch"]
     ignore:
-      # Monaco 0.53+ 的 worker / 语言服务需要单独迁移与验证，不允许依赖机器人自动升级
-      - dependency-name: monaco-editor
+      # TypeScript 7 与当前 typescript-eslint peer 上限冲突，待工具链支持后再评估
+      - dependency-name: typescript
         update-types:
-          - version-update:semver-minor
           - version-update:semver-major
 
   - package-ecosystem: github-actions
