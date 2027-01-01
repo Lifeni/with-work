@@ -13,7 +13,7 @@
 - **数据边界**：工作区、模板、规则、随机应用设置与历史、日程数据、最近文件保存在浏览器 IndexedDB / localStorage；不上传业务后端。JSON 导入经大小检查、读取异常处理和逐项结构校验，备份上限 50MB。
 - **文档入口**：`docs/README.md`、`CHANGELOG.md`、`CONTRIBUTING.md`、`SECURITY.md`。
 - **最低验证**：`pnpm format:check`、`pnpm lint`、`pnpm test`、`pnpm build`；PWA 更新逻辑再加 `pnpm verify:pwa-update`。
-- **分支与发布**：功能分支合入 `main`；PR 当前不跑 CI，本地完成四项验证；tag 触发 CI，推送后检查 Vercel 部署状态。
+- **分支与发布**：功能分支合入 `main`；PR 当前不跑 CI，本地完成四项验证；tag 触发 CI，推送后检查 Vercel 部署状态；`dependabot/**` 分支跳过 Vercel 部署。
 
 ## 项目概述
 
@@ -21,7 +21,7 @@
 - **定位**：工作辅助类 Web 应用，当前包含文本处理、本地随机与日程应用
 - **技术栈**：Vue 3 + Vue Router 5 + Vite 8 + TypeScript（strict）+ Tailwind CSS v4 + Naive UI（主题经 `n-config-provider` 与自身主题联动）+ CodeMirror 6（`state` / `view` / `commands` / 语言包 / `merge`）+ Pinia + Vitest + Playwright
 - **包管理器**：pnpm 12.29.0（由 `package.json` 的 `packageManager` 固定；勿混用其他包管理器，依赖变更通过 `pnpm add <pkg>` 完成，勿手动改 lockfile；pnpm 12 的 overrides 写在 `pnpm-workspace.yaml`）
-- **部署**：Vercel（`vercel.json` 已配置，构建输出 `dist/`）
+- **部署**：Vercel（`vercel.json` 已配置，构建输出 `dist/`；Dependabot 分支不自动部署）
 - **构建与离线**：`pnpm run build` 执行类型检查 + 生产构建，输出 `dist/` 供 Vercel 静态部署；PWA 负责离线访问与安装。单文件 HTML 分发已下线。
 - **PWA**：vite-plugin-pwa（仅生产构建启用），manifest 图标由 `scripts/icons.mjs` 生成（`pnpm run icons`）；Service Worker 使用等待确认模式，启动、每小时、页面重新可见和网络恢复时检查更新，发现新版本后在右下角提示用户，确认前先落盘再刷新；设置页「关于」可手动检查并重新唤起更新提示，`pnpm verify:pwa-update` 用两次构建验证启动提示、手动检查、召回与激活链路
 - **开源状态**：已开源（MIT 许可证），GitHub 仓库：Lifeni/with-work

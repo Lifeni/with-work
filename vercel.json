@@ -10,6 +10,7 @@
   ],
   "git": {
     "deploymentEnabled": {
+      "dependabot/**": false,
       "main": true
     }
   },

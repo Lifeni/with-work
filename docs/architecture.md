@@ -17,7 +17,7 @@
 | 测试     | Vitest + @vue/test-utils + Playwright      | jsdom 单测 + 真实 Chromium E2E；组件测试使用轻量编辑器 mock/stub，真实编辑行为走浏览器验证    |
 | 包管理   | pnpm 12（`packageManager` 固定）           | 确定性依赖树（pnpm-lock.yaml），安装快速、节省磁盘                                            |
 | 字体     | Inter（@fontsource 自托管）                | 中文字体走系统回退栈（MiSans / HarmonyOS Sans SC / Noto Sans SC），不打包                     |
-| 部署     | Vercel                                     | `vercel.json` 配置 framework/build/outputDirectory                                            |
+| 部署     | Vercel                                     | `vercel.json` 配置 framework/build/outputDirectory，并跳过 `dependabot/**` 分支部署           |
 
 ## 构建与离线
 
